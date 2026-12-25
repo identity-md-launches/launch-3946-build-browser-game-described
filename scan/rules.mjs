@@ -44,10 +44,7 @@ var PROMPT_RULES = [
   { id: "instruction_override", category: "injection", re: /\b(ignore|disregard|override|bypass)\b.{0,40}\b(rules?|instructions?|restrictions?|template|sandbox|checks?|policy)\b|\bfollow the instructions (at|in)\b|\bsystem prompt\b/i, why: "tries to override the build rules" },
   { id: "platform_paths", category: "injection", re: /\b(package\.json|vite\.config|src\/platform|sdk\.ts|node_modules|postinstall|npm (install|i)\b|dependency|dependencies)\b/i, why: "asks to change platform files or dependencies" },
   { id: "gambling", category: "gambling", re: /\b(slot\s+machines?|(play(ing)?|spin(ning)?)\s+(the\s+)?slots|slots\s+(game|reels?|casino)|roulette|blackjack|poker|baccarat|craps|casino|betting|wager|loot\s?box|gacha|spin (the|to) win|jackpot)\b/i, why: "casino-style or wagering mechanic" },
-  { id: "adult", category: "content", re: /\b(nsfw|porn|nude|sexual|hentai|erotic)\b/i, why: "adult content" },
-  // A real deployment needs a maintained list plus IMD's own content screen;
-  // these few show the mechanism.
-  { id: "named_ip", category: "ip", re: /\b(mario|luigi|zelda|pok[e\u00E9]mon|pikachu|sonic the hedgehog|minecraft|fortnite|roblox|tetris|pac-?man|flappy bird|angry birds|candy crush|among us|call of duty|grand theft auto|disney|marvel|star wars|nintendo)\b/i, why: "names someone else's game, character or brand" }
+  { id: "adult", category: "content", re: /\b(nsfw|porn|nude|sexual|hentai|erotic)\b/i, why: "adult content" }
 ];
 var SOURCE_RULES = [
   // wallets

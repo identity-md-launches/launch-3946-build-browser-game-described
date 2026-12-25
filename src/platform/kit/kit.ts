@@ -1,7 +1,7 @@
 // PROTECTED FILE. The platform kit: runs the game the definition in src/game
 // describes. See ./types.ts for what the game provides and what it gets.
 import * as THREE from 'three';
-import { platform, connect, type GameSnapshot, type Phase } from '../sdk';
+import { platform, connect, NO_LOOK, type GameSnapshot, type Phase, type SceneLook } from '../sdk';
 import { Input, ACTIONS, ACTION_KEYS, KEYBOARD_HELP } from './input';
 import type { Action, Game, GameDefinition, Hud, HudLayout, Kit, Rect, RunOptions } from './types';
 import catalog from '../../game/items.json';
@@ -332,7 +332,7 @@ export async function boot(definition: GameDefinition, root: HTMLElement): Promi
       frames += 1;
       platform.report({
         phase: 'preview', score: 0, progress: 0, health: 1, stats: {}, tick: frames, runSeconds: 0, fps: 0,
-        triangles: renderer.info.render.triangles, drawCalls: renderer.info.render.calls, shadows: true, audioPeak: 0,
+        triangles: renderer.info.render.triangles, drawCalls: renderer.info.render.calls, shadows: true, look: NO_LOOK, audioPeak: 0,
         camera: [camera.position.x, camera.position.y, camera.position.z], yaw: 0, pitch: 0, device: 'keyboard',
       });
       if (frames === 3) platform.ready();
@@ -593,6 +593,39 @@ export async function boot(definition: GameDefinition, root: HTMLElement): Promi
   // ---- the frame loop ------------------------------------------------------
   const direction = new THREE.Vector3();
   const position = new THREE.Vector3();
+  // What the scene is made of, for the platform's checks (sdk.ts SceneLook). Counted over what is visible, about
+  // once a second: it reads the scene and changes nothing in it.
+  let look: SceneLook = NO_LOOK;
+  const countLook = (): SceneLook => {
+    const scene = game.scene;
+    const out: SceneLook = { ...NO_LOOK, environment: scene.environment !== null, fog: scene.fog !== null, post: typeof game.render === 'function' };
+    scene.traverseVisible((object) => {
+      if (object instanceof THREE.Light) {
+        out.lights += 1;
+        if (object.castShadow) out.shadowLights += 1;
+        return;
+      }
+      if (!(object instanceof THREE.Mesh)) return;
+      out.meshes += 1;
+      if (object.castShadow) out.casters += 1;
+      const material: THREE.Material | undefined = Array.isArray(object.material) ? object.material[0] : object.material;
+      if (!material) return;
+      if (material instanceof THREE.MeshStandardMaterial) {
+        out.lit += 1;
+        if (material.map || material.bumpMap || material.normalMap || material.roughnessMap) out.textured += 1;
+        if (material.bumpMap || material.normalMap) out.relief += 1;
+        if (out.environment || material.envMap) out.reflecting += 1;
+      } else if (material instanceof THREE.MeshLambertMaterial || material instanceof THREE.MeshPhongMaterial || material instanceof THREE.MeshToonMaterial) {
+        out.lit += 1;
+        if (material.map || material.bumpMap || material.normalMap) out.textured += 1;
+        if (material.bumpMap || material.normalMap) out.relief += 1;
+        if (!(material instanceof THREE.MeshToonMaterial) && material.envMap) out.reflecting += 1;
+      } else if (material instanceof THREE.MeshBasicMaterial) out.unlit += 1;
+      else out.custom += 1;
+    });
+    return out;
+  };
+
   const frameTimes: number[] = [];
   let last = performance.now();
   let slowFor = 0;
@@ -663,6 +696,7 @@ export async function boot(definition: GameDefinition, root: HTMLElement): Promi
       }
     }
 
+    if (frame === 2 || frame % 60 === 0) look = countLook();
     const run = game.snapshot();
     game.camera.getWorldPosition(position);
     game.camera.getWorldDirection(direction);
@@ -678,6 +712,7 @@ export async function boot(definition: GameDefinition, root: HTMLElement): Promi
       triangles: renderer.info.render.triangles,
       drawCalls: renderer.info.render.calls,
       shadows: renderer.shadowMap.enabled,
+      look,
       audioPeak,
       camera: [position.x, position.y, position.z],
       yaw: Math.atan2(direction.x, direction.z),

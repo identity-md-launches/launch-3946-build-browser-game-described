@@ -13,6 +13,27 @@
 
 export type Phase = 'title' | 'playing' | 'paused' | 'ended' | 'preview';
 
+/**
+ * What the scene is made of, counted by the kit about once a second over everything visible in the game's scene.
+ * The platform's play test reads it to say how a game looks in numbers: it is measured, and refuses nothing.
+ */
+export type SceneLook = {
+  meshes: number; //       meshes drawn
+  lit: number; //          of those, with a material that takes light (standard, physical, lambert, phong, toon)
+  unlit: number; //        with a basic material, which ignores every light
+  custom: number; //       with a shader of the game's own, which the kit cannot judge
+  textured: number; //     of the lit ones, with a colour, bump, normal or roughness texture
+  relief: number; //       of the lit ones, with a bump or normal texture
+  reflecting: number; //   of the lit ones, lit by an environment: the scene's, or the material's own
+  lights: number;
+  shadowLights: number; // lights that cast a shadow
+  casters: number; //      meshes that cast one
+  environment: boolean; // scene.environment is set
+  fog: boolean;
+  post: boolean; //        the game draws through its own render(): post-processing
+};
+export const NO_LOOK: SceneLook = { meshes: 0, lit: 0, unlit: 0, custom: 0, textured: 0, relief: 0, reflecting: 0, lights: 0, shadowLights: 0, casters: 0, environment: false, fog: false, post: false };
+
 /** What the platform's automated play test reads. Written by the kit every frame. */
 export type GameSnapshot = {
   phase: Phase;
@@ -26,6 +47,7 @@ export type GameSnapshot = {
   triangles: number;
   drawCalls: number;
   shadows: boolean;
+  look: SceneLook;
   audioPeak: number;
   camera: [number, number, number];
   yaw: number;
@@ -49,7 +71,7 @@ export const SAVE_LIMIT = 4096;
 
 let snapshot: GameSnapshot = {
   phase: 'title', score: 0, progress: 0, health: 1, stats: {}, tick: 0, runSeconds: 0, fps: 0,
-  triangles: 0, drawCalls: 0, shadows: false, audioPeak: 0, camera: [0, 0, 0], yaw: 0, pitch: 0, device: 'keyboard',
+  triangles: 0, drawCalls: 0, shadows: false, look: NO_LOOK, audioPeak: 0, camera: [0, 0, 0], yaw: 0, pitch: 0, device: 'keyboard',
 };
 let readySent = false;
 let owned = new Set<string>();

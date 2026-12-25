@@ -98,6 +98,8 @@ written here for an adventure.
 - Whatever the game draws on `kit.hud.canvas` must have a layout for each of the kit's three: a wide view, an upright phone, and a short view (a phone on its side). The kit's own heads-up display moves between them, and on a touch screen it adds a pause button and the action buttons. `kit.hud.layout()` says where all of it is right now, in numbers (see `HudLayout` in `src/platform/kit/types.ts`): which layout is in use (`shape`), whether the touch controls are showing (`touch`), the rectangle of each piece, the screen's safe-area insets, and `free`, the part of the view the kit leaves alone. Call it every frame you draw, or use `kit.hud.onLayout` to be told when the view turns or the touch controls appear. Nothing the game draws may sit under or over any of the kit's pieces, overlap itself, or run off the view or under the insets. Do not copy sizes out of `src/platform/shell.css`: they change. The sample's `src/game/hudroom.ts` turns the kit's layout into the boxes its overlay is placed by; keep it or replace it, but place the overlay from `kit.hud.layout()`.
 - Make sound throughout play: a continuous bed (ambience or music) and effects tied to what happens.
 - Light the scene, cast shadows, give it atmosphere, and animate what is alive. Respect `kit.quality` (scale shadows, particles and draw distance) and `kit.reducedMotion` (no shake or flashes).
+- Give the whole scene one look, unless the brief says a crude one is the point. Surfaces use lit materials, each with its own roughness and a generated colour, bump or normal texture: nothing but a light or an effect is flat and untextured. Make an environment in code (a small scene through `PMREMGenerator`, or one from `three/addons/environments`) and set it as `scene.environment`, so every lit surface reflects the same sky; keep `scene.environmentIntensity` low where the lamps should do the lighting. Whatever stands on the ground casts a shadow or has a dark patch under it. Bright things glow through a bloom pass in the game's `render(renderer)`, which is skipped at `kit.quality` low. The sample does each of these: `robot.ts` makes the environment, `index.ts` sets it and draws through bloom, `textures.ts` draws the relief.
+- The kit counts what the scene is made of about once a second (`SceneLook` in `src/platform/sdk.ts`: lit, textured and reflecting surfaces, lights and shadow casters, environment, fog, post-processing), and the platform's play test reports the count. It is a measurement and refuses nothing.
 - Hold 30 frames a second at 1280 by 720 on a mid-range laptop. The kit chooses the drawing resolution (a pixel budget per quality setting, lowered if the frame rate stays low), so size every render target from `renderer.getDrawingBufferSize()` and never set the pixel ratio or canvas size yourself.
 
 ## Items
@@ -145,7 +147,7 @@ The game runs in a sandbox with no network. These are refused outright, however 
 - Generated or hidden code: no `eval`, no `new Function`, no strings assembled from character codes or base64, no name of a member put together at run time.
 - Storage and device access: no cookies, `localStorage`, `indexedDB`, clipboard, camera, microphone or location. Use `kit.store` for a best score or an unlocked option.
 - Gambling mechanics: no slots, roulette, wagering or paid random rewards.
-- Other people's games, characters, brands, logos or music.
+- A copy of a known game, or other people's music. Public figures, brands and existing characters may appear in a game.
 
 ## How the source is read
 

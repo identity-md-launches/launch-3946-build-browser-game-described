@@ -22,7 +22,7 @@ import type { Game, GameDefinition, InputState, Kit, RunOptions } from '../platf
 import { createSound } from './audio';
 import { clearOverlay, drawOverlay, type Marker } from './overlay';
 import { Particles } from './particles';
-import { buildRobot, pickSkin, type Robot, type SkinId } from './robot';
+import { buildRobot, pickSkin, reflections, type Robot, type SkinId } from './robot';
 import { Wisps, type WispEvents } from './wisps';
 import { glowTexture } from './textures';
 import { buildWorld, HALF, START } from './world';
@@ -51,6 +51,10 @@ function setup(kit: Kit): Game {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 700);
   kit.renderer.toneMappingExposure = 1.05;
+  // One environment for the whole scene: stone, iron and bronze reflect the same night sky the robot does.
+  // Kept low, so the moon and the fires still do the lighting.
+  scene.environment = reflections(kit);
+  scene.environmentIntensity = 0.3;
 
   const world = buildWorld(kit, scene);
   const particles = new Particles(kit.quality === 'low' ? 700 : 1800);

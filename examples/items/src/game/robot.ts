@@ -54,8 +54,12 @@ export interface Robot {
 
 let reflection: { renderer: THREE.WebGLRenderer; texture: THREE.Texture } | null = null;
 
-/** A small night sky for the metal to reflect: dark below, blue above, one warm and one cold light. */
-function reflections(kit: Kit): THREE.Texture {
+/**
+ * A small night sky to reflect: dark below, blue above, one warm and one cold light. Made once, in code. The world
+ * sets it as scene.environment (index.ts), so every lit surface is lit by the same sky, and the robot's metal
+ * takes it at full strength as its own envMap.
+ */
+export function reflections(kit: Kit): THREE.Texture {
   if (reflection && reflection.renderer === kit.renderer) return reflection.texture;
   const scene = new THREE.Scene();
   const dome = new THREE.SphereGeometry(20, 24, 12);
