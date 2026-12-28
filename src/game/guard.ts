@@ -30,7 +30,7 @@ export function buildGuard(kit: Kit, scene: THREE.Scene, shop: Shop, doorX: numb
   put(scene, new THREE.BoxGeometry(1.7, 4.5, 0.06), dark, doorX, 2.25, wallZ + 0.05).castShadow = false;
   for (const side of [-1, 1]) put(scene, new THREE.BoxGeometry(0.2, 4.7, 0.3), frame, doorX + side * 0.95, 2.35, wallZ + 0.12);
   put(scene, new THREE.BoxGeometry(2.1, 0.22, 0.3), frame, doorX, 4.62, wallZ + 0.12);
-  put(scene, new THREE.BoxGeometry(1.8, 0.42, 0.1), shop.printed(sign(kit, 'SECURITY', '#e3263a', '#ffffff', 256, 60)), doorX, 5.02, wallZ + 0.12);
+  const plate = put(scene, new THREE.BoxGeometry(1.8, 0.42, 0.1), shop.printed(sign(kit, 'SECURITY', '#e3263a', '#ffffff', 256, 60)), doorX, 5.02, wallZ + 0.12);
   const hinge = new THREE.Group();
   hinge.position.set(doorX + 0.85, 0, wallZ + 0.16);
   put(hinge, new THREE.BoxGeometry(1.7, 4.5, 0.12), shop.smooth(0x9a6438, 0.5), -0.85, 2.25, 0);
@@ -84,6 +84,7 @@ export function buildGuard(kit: Kit, scene: THREE.Scene, shop: Shop, doorX: numb
   });
 
   let level = 0;
+  let clock = 0;
   let open = 0;
   let step = 0;
   let thrown = -1;
@@ -102,6 +103,11 @@ export function buildGuard(kit: Kit, scene: THREE.Scene, shop: Shop, doorX: numb
     landed() { return thrown >= WIND_UP + FLIGHT ? to : null; },
     update(dt) {
       if (thrown >= 0) thrown += dt;
+      clock += dt;
+      // The sign has seen the paper too.
+      const fuss = kit.reducedMotion ? 0 : level * open;
+      plate.scale.setScalar(1 + open * 0.06 + Math.abs(Math.sin(clock * 5)) * 0.07 * fuss);
+      plate.rotation.z = Math.sin(clock * 10) * 0.05 * fuss;
       open += ((level > 0 ? 1 : 0) - open) * Math.min(1, dt * 7);
       step += ((level >= 2 ? 1 : level === 1 ? 0.45 : 0) - step) * Math.min(1, dt * 6);
       hinge.rotation.y = open * 1.95;

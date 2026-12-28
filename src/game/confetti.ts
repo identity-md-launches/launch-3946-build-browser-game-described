@@ -30,7 +30,8 @@ export class Confetti {
   }
 
   burst(x: number, y: number, z: number, amount: number, force: number, colours: readonly number[] = PARTY): void {
-    const total = this.kit.reducedMotion ? Math.ceil(amount / 3) : amount;
+    const share = (this.kit.reducedMotion ? 0.34 : 1) * (this.kit.quality === 'low' ? 0.4 : this.kit.quality === 'medium' ? 0.75 : 1);
+    const total = Math.ceil(amount * share);
     for (let n = 0; n < total; n += 1) {
       const i = this.cursor;
       this.cursor = (this.cursor + 1) % this.count;

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { Kit } from '../platform/kit/types';
 import { fuse, put, type Shop } from './materials';
-import { SKY_STORIES, carpet, grain, portrait, sign, skyline, wood } from './textures';
+import { SKY_STORIES, carpet, deepSpace, grain, portrait, sign, skyline, wood } from './textures';
 import { TABLE_FOOT_Z, TABLE_HALF_WIDTH, TABLE_HEAD_Z, TABLE_Y } from './tuning';
 
 export const WALL_Z = -7.2;
@@ -14,6 +14,8 @@ export const DOOR_X = 3.15;
 export interface Room {
   /** Turns the room light red for a moment when a paper is read. */
   alarm(): void;
+  /** Something hit the table: the mugs hop and the founder swings. */
+  thump(strength: number): void;
   /** `mania` is 0 to 4. The building goes up with the stock, and the light goes with it. */
   update(dt: number, mania: number): void;
 }
@@ -41,6 +43,10 @@ export function buildRoom(kit: Kit, scene: THREE.Scene, shop: Shop): Room {
   lamp.shadow.camera.far = 30;
   lamp.shadow.normalBias = 0.03;
   scene.add(lamp, lamp.target);
+  // From behind the camera, so that nobody at our end of the table is only an outline.
+  const fill = new THREE.DirectionalLight(0xffe6cf, 0.95);
+  fill.position.set(4, 7, 14);
+  scene.add(fill);
 
   // Floor, wall, wainscot.
   const floor = put(scene, new THREE.PlaneGeometry(40, 30).rotateX(-Math.PI / 2), shop.printed(carpet(kit), 0.95), 0, 0, 2);
@@ -50,6 +56,13 @@ export function buildRoom(kit: Kit, scene: THREE.Scene, shop: Shop): Room {
   const panel = shop.printed(wood(kit, '#8a5630', '#4a2a14', 4, 8, 1), 0.55);
   put(scene, new THREE.BoxGeometry(40, 2.1, 0.12), panel, 0, 1.05, WALL_Z + 0.02);
   put(scene, new THREE.BoxGeometry(40, 0.16, 0.24), shop.smooth(0x5b3820, 0.5), 0, 2.15, WALL_Z + 0.06);
+
+  // Behind the wallpaper there is only space. It shows through when the building gets there.
+  const stars = deepSpace(kit);
+  const beyond = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: stars, emissiveIntensity: 0.95, roughness: 1, transparent: true, opacity: 0, depthWrite: false });
+  const outside = put(new THREE.Group(), new THREE.PlaneGeometry(40, 12), beyond, 0, 8.2, WALL_Z + 0.02);
+  outside.castShadow = false;
+  outside.receiveShadow = false;
 
   // The table.
   const length = TABLE_FOOT_Z - TABLE_HEAD_Z;
@@ -65,11 +78,16 @@ export function buildRoom(kit: Kit, scene: THREE.Scene, shop: Shop): Room {
 
   // Mugs and water at the seats.
   const mugs: ReadonlyArray<readonly [number, number, number]> = [[-2.08, -2.6, 0xffffff], [2.08, -0.5, 0xf2b632], [-2.08, -0.4, 0xe3263a], [2.08, -2.7, 0x5bc0c9]];
-  for (const [x, z, colour] of mugs) {
-    put(scene, new THREE.CylinderGeometry(0.13, 0.11, 0.28, 16), shop.smooth(colour, 0.35), x, TABLE_Y + 0.14, z);
-    put(scene, new THREE.CylinderGeometry(0.11, 0.11, 0.02, 14), shop.smooth(0x3a1f10, 0.2), x, TABLE_Y + 0.28, z);
-    put(scene, new THREE.TorusGeometry(0.08, 0.022, 6, 14), shop.smooth(colour, 0.35), x + Math.sign(x) * 0.17, TABLE_Y + 0.14, z);
-  }
+  const hoppers = mugs.map(([x, z, colour], i) => {
+    const mug = new THREE.Group();
+    mug.position.set(x, TABLE_Y, z);
+    put(mug, new THREE.CylinderGeometry(0.15, 0.12, 0.3, 16), shop.smooth(colour, 0.35), 0, 0.15, 0);
+    put(mug, new THREE.CylinderGeometry(0.125, 0.125, 0.02, 14), shop.smooth(0x3a1f10, 0.2), 0, 0.3, 0);
+    put(mug, new THREE.TorusGeometry(0.09, 0.026, 6, 14), shop.smooth(colour, 0.35), Math.sign(x) * 0.19, 0.15, 0);
+    fuse(mug);
+    scene.add(mug);
+    return { mug, up: 0, speed: 0, tip: i % 2 ? 1 : -1 };
+  });
 
   // The CEO's empty chair, tall enough for someone who sits in chairs.
   const leather = shop.smooth(0x6e2f38, 0.45);
@@ -82,8 +100,11 @@ export function buildRoom(kit: Kit, scene: THREE.Scene, shop: Shop): Room {
   put(scene, new THREE.PlaneGeometry(3.3, 3.1), new THREE.MeshBasicMaterial({ map: view }), -4.75, 4.3, WALL_Z + 0.05).castShadow = false;
   for (const y of [2.7, 5.9]) put(scene, new THREE.BoxGeometry(3.7, 0.2, 0.25), trim, -4.75, y, WALL_Z + 0.1);
   for (const x of [-6.45, -4.75, -3.05]) put(scene, new THREE.BoxGeometry(0.16, 3.3, 0.22), trim, x, 4.3, WALL_Z + 0.1);
-  put(scene, new THREE.BoxGeometry(1.75, 2.15, 0.14), shop.metal(0xd8a63e), 5.9, 4.4, WALL_Z + 0.06);
-  put(scene, new THREE.PlaneGeometry(1.5, 1.88), shop.printed(portrait(kit)), 5.9, 4.4, WALL_Z + 0.15).castShadow = false;
+  const founder = new THREE.Group();
+  founder.position.set(5.9, 5.45, WALL_Z + 0.12);
+  put(founder, new THREE.BoxGeometry(1.75, 2.15, 0.14), shop.metal(0xd8a63e), 0, -1.05, 0);
+  put(founder, new THREE.PlaneGeometry(1.5, 1.88), shop.printed(portrait(kit)), 0, -1.05, 0.09).castShadow = false;
+  scene.add(founder);
   put(scene, new THREE.BoxGeometry(4.4, 0.62, 0.12), shop.printed(sign(kit, 'PIGEON CEO', '#1f3b63', '#ffe9b8', 640, 90)), 0.35, 5.76, WALL_Z + 0.08);
 
   // A plant nobody waters.
@@ -95,20 +116,51 @@ export function buildRoom(kit: Kit, scene: THREE.Scene, shop: Shop): Room {
   }
 
   fuse(scene);
+  scene.add(outside);
 
   const calm = new THREE.Color(0xfff4de);
   const red = new THREE.Color(0xff5a3c);
+  /** The wallpaper, quarter by quarter: from office to not an office at all. */
+  const paint = [0xf0b95c, 0xf5a64e, 0xf7925f, 0xf07a86, 0x8a5fd0].map((hex) => new THREE.Color(hex));
   const noon = new THREE.Color(0xfff0d2);
   const space = new THREE.Color(0xb9a4ff);
   let alarm = 0;
   let altitude = 0;
+  let clock = 0;
+  let swing = 0;
+  let swingSpeed = 0;
   return {
     alarm() { alarm = kit.reducedMotion ? 0.35 : 1; },
+    thump(strength) {
+      const push = kit.reducedMotion ? strength * 0.25 : strength;
+      for (const hopper of hoppers) { hopper.speed = (1.5 + Math.random() * 1.6) * push * Math.max(0.2, 1 - hopper.up * 1.1); hopper.tip *= -1; }
+      swingSpeed += (swing > 0 ? 1 : -1) * push * 1.5;
+    },
     update(dt, mania) {
+      clock += dt;
+      for (const hopper of hoppers) {
+        hopper.speed -= 17 * dt;
+        hopper.up += hopper.speed * dt;
+        if (hopper.up <= 0) { hopper.up = 0; hopper.speed = hopper.speed < -1.2 ? hopper.speed * -0.4 : 0; }
+        hopper.mug.position.y = TABLE_Y + hopper.up;
+        hopper.mug.rotation.z = hopper.up * 1.3 * hopper.tip;
+      }
+      swingSpeed += (-swing * 40 - swingSpeed * 1.4) * dt;
+      swing = Math.max(-0.7, Math.min(0.7, swing + swingSpeed * dt));
+      founder.rotation.z = swing;
+      const shadows = kit.quality !== 'low';
+      if (lamp.castShadow !== shadows) lamp.castShadow = shadows;
       alarm = Math.max(0, alarm - dt * 1.6);
       hemisphere.color.lerpColors(calm, red, alarm);
       const high = Math.max(0, Math.min(1, (mania - 2) / 2));
       altitude += (high - altitude) * Math.min(1, dt * 0.9);
+      const at = Math.min(3, Math.floor(mania));
+      plaster.color.lerpColors(paint[at], paint[at + 1], Math.min(1, mania - at));
+      beyond.opacity = Math.max(0, Math.min(1, (altitude - 0.58) / 0.3));
+      outside.visible = beyond.opacity > 0.01;
+      if (!kit.reducedMotion) stars.offset.x += dt * 0.012 * altitude;
+      // A slow turn through the party colours, never a flash.
+      space.setHSL(0.74 + (kit.reducedMotion ? 0 : Math.sin(clock * 0.9) * 0.13), 0.85, 0.8);
       view.offset.y = altitude * (SKY_STORIES - 1) / SKY_STORIES;
       hemisphere.color.lerp(space, altitude * 0.45 * (1 - alarm));
       lamp.color.copy(noon).lerp(space, altitude * 0.55).lerp(red, alarm * 0.6);

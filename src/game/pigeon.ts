@@ -30,6 +30,10 @@ export interface Pigeon {
 
 const PECK_TIME = 0.24;
 const HAT_RISE = 0.33;
+/** Where the hats rest when the head is up, measured from the feet. */
+const HAT_REST = 2.2;
+/** The hats never get further above that than this. */
+const HAT_FLIGHT = 0.8;
 
 export function buildPigeon(kit: Kit, shop: Shop): Pigeon {
   const grey = shop.cloth(0x8fa0b5);
@@ -136,15 +140,19 @@ export function buildPigeon(kit: Kit, shop: Shop): Pigeon {
   const felt = shop.cloth(0x2a2438);
   const bands = [tieMaterial, shop.smooth(0xffcf3f, 0.5), shop.smooth(0x2e9c8f, 0.5)];
   const hats: THREE.Group[] = [];
+  // The tower is not nailed on: the head goes down for a peck, the hats find out a moment later.
+  const tower = new THREE.Group();
+  tower.position.set(0, HAT_REST, 0.32);
+  waddle.add(tower);
   for (let i = 0; i < 5; i += 1) {
     const hat = new THREE.Group();
-    hat.position.set(0, i ? HAT_RISE : 0.32, 0);
+    hat.position.set(0, i ? HAT_RISE : 0, 0);
     put(hat, new THREE.CylinderGeometry(0.36, 0.36, 0.045, 24), felt, 0, 0.02, 0);
     put(hat, new THREE.CylinderGeometry(0.25, 0.22, HAT_RISE - 0.02, 24), felt, 0, HAT_RISE / 2 + 0.02, 0);
     put(hat, new THREE.CylinderGeometry(0.238, 0.23, 0.09, 24), bands[i % bands.length], 0, 0.1, 0);
     fuse(hat);
     hat.scale.setScalar(0.001);
-    (i ? hats[i - 1] : head).add(hat);
+    (i ? hats[i - 1] : tower).add(hat);
     hats.push(hat);
   }
   // Square sunglasses that come down when the line goes up.
@@ -171,11 +179,22 @@ export function buildPigeon(kit: Kit, shop: Shop): Pigeon {
   let swaySpeed = 0;
   let lastSway = 0;
   let drop = 0;
+  let towerSpeed = 0;
+  let plop = 0;
+  let squash = 0;
+  let squashSpeed = 0;
+  const crown = new THREE.Vector3();
   const grown = hats.map(() => 0);
 
   return {
     group,
-    peck() { peckAt = 0; tieSpeed += 5; swaySpeed += (Math.random() < 0.5 ? -1 : 1) * 2.4; },
+    peck() {
+      peckAt = 0;
+      tieSpeed += 5;
+      swaySpeed += (Math.random() < 0.5 ? -1 : 1) * 2.4;
+      squashSpeed += kit.reducedMotion ? 2 : 7;
+      if (!kit.reducedMotion) towerSpeed = 3;
+    },
     update(dt, pose) {
       clock += dt;
       peckAt = Math.min(1, peckAt + dt / PECK_TIME);
@@ -189,6 +208,10 @@ export function buildPigeon(kit: Kit, shop: Shop): Pigeon {
       neck.rotation.x = down * 0.62;
       head.rotation.x = down * 0.18;
       neck.scale.y = 1 + down * 0.25;
+      // Flat as it hits, tall as it comes back.
+      squashSpeed += (-squash * 420 - squashSpeed * 15) * dt;
+      squash = Math.max(-0.22, Math.min(0.22, squash + squashSpeed * dt));
+      waddle.scale.set(1 + squash * 0.7, 1 - squash, 1 + squash * 0.7);
 
       const breath = Math.sin(clock * 2.4) * 0.012;
       body.scale.setScalar(1 + breath + pose.pride * 0.07);
@@ -225,6 +248,23 @@ export function buildPigeon(kit: Kit, shop: Shop): Pigeon {
       swaySpeed += (-sway * 130 - swaySpeed * 5 - (pose.vx - lastSway) * 1.6) * dt;
       lastSway = pose.vx;
       sway = Math.max(-0.4, Math.min(0.4, sway + swaySpeed * dt));
+      head.updateWorldMatrix(true, false);
+      waddle.worldToLocal(head.localToWorld(crown.set(0, 0.06, 0)));
+      crown.y += 0.26;
+      const floor = kit.reducedMotion ? crown.y : Math.max(crown.y, HAT_REST - 0.12);
+      towerSpeed -= 24 * dt;
+      tower.position.y = Math.min(HAT_REST + HAT_FLIGHT, tower.position.y + towerSpeed * dt);
+      if (tower.position.y <= floor) {
+        if (towerSpeed < -1.5) plop = 1;
+        tower.position.y = floor;
+        towerSpeed = 0;
+      }
+      const follow = 1 - Math.exp(-dt * (kit.reducedMotion ? 60 : down > 0.1 ? 2.5 : 24));
+      tower.position.x += (crown.x - tower.position.x) * follow;
+      tower.position.z += (crown.z - tower.position.z) * follow;
+      plop = Math.max(0, plop - dt * 7);
+      tower.scale.set(1 + plop * 0.16, 1 - plop * 0.22, 1 + plop * 0.16);
+
       hats.forEach((hat, i) => {
         // Pops on a little too big and settles.
         grown[i] = Math.max(0, Math.min(1, grown[i] + (i < pose.hats ? dt * 3.2 : -dt * 8)));
@@ -232,8 +272,8 @@ export function buildPigeon(kit: Kit, shop: Shop): Pigeon {
         hat.scale.setScalar(Math.max(0.001, t + Math.sin(t * Math.PI) * 0.45));
         hat.visible = t > 0;
         hat.rotation.z = sway * 0.45 + Math.sin(clock * 3.1 + i * 0.9) * 0.022 * i;
-        // The bottom hat tips back as the head goes down, so the tower never hides the bird that is wearing it.
-        hat.rotation.x = i ? down * 0.05 : -down * 1.05;
+        // They come apart in the air and close up again when they land.
+        if (i) hat.position.y = HAT_RISE + Math.max(0, tower.position.y - HAT_REST) * 0.22;
       });
       drop += ((pose.shades && !pose.smitten ? 1 : 0) - drop) * Math.min(1, dt * 6);
       shades.visible = drop > 0.02;

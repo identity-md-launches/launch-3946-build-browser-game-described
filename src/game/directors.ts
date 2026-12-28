@@ -7,6 +7,8 @@ import { TABLE_Y } from './tuning';
 export interface Board {
   /** Sends a paper to the director nearest the head of the table on that side. Returns where it is held. */
   read(side: number): THREE.Vector3;
+  /** Just over the head of somebody who is clapping, for the word that goes with it. `side` is -1 or 1, or 0 for either. */
+  clapper(side: number): THREE.Vector3;
   reset(): void;
   update(dt: number, state: BoardState): void;
 }
@@ -137,6 +139,11 @@ export function buildBoard(scene: THREE.Scene, shop: Shop): Board {
       const person = near.find((p) => p.reading <= 0) ?? near[0];
       person.reading = READ_TIME;
       return new THREE.Vector3(person.group.position.x - person.side * 0.95, TABLE_Y + 1.2, person.group.position.z + 0.3);
+    },
+    clapper(side) {
+      const some = side === 0 ? people : people.filter((p) => p.side === side);
+      const person = some[Math.floor(Math.random() * some.length)];
+      return new THREE.Vector3(person.group.position.x, 3.5 + person.group.position.y, person.group.position.z);
     },
     reset() { for (const person of people) { person.reading = 0; person.rise = 0; } },
     update(dt, state) {

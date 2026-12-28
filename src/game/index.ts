@@ -27,9 +27,14 @@ const PRAISE: readonly string[] = ['"Not one word. Genius."', '"Such vision."', 
 /** For one peck that takes several papers. */
 const COMBOS: readonly string[] = ['', '', 'DOUBLE PECK!', 'TRIPLE PECK!', 'MEGA PECK!', 'ILLEGAL PECK!'];
 const DOUBT: readonly string[] = ['"Hang on. This says the CEO is a bird."', '"Is that... a beak? Get security."', '"Pigeon! Throw the bread!"'];
+/** For a peck that hits nothing but furniture. */
+const WOOD: readonly string[] = ['TOK!', 'THAT IS A TABLE!', 'JUST WOOD!', 'MISSED!'];
 const SHREDS: readonly number[] = [0xffffff, 0xf6f1e2, 0xffffff, 0xcdd6e4];
 const MONEY: readonly number[] = [0x4fae5a, 0x6cc676, 0x3b8f49, 0xe9f5d8];
 const YELLOW_SHREDS: readonly number[] = [0xffcf4a, 0xffffff, 0xffe27a, 0xc4321f];
+
+/** Peck words start this far from the middle of the pigeon, times its size: just clear of a wing. */
+const BESIDE = 0.95;
 
 function setup(kit: Kit): Game {
   const scene = new THREE.Scene();
@@ -44,7 +49,7 @@ function setup(kit: Kit): Game {
   const papers = buildPapers(kit, scene, shop);
   const pigeon = buildPigeon(kit, shop);
   scene.add(pigeon.group);
-  const confetti = new Confetti(kit, kit.quality === 'low' ? 160 : 460);
+  const confetti = new Confetti(kit, 460);
   scene.add(confetti.mesh);
   const impact = new Impact(kit, scene);
   const overlay = new Overlay(kit, camera);
@@ -61,10 +66,19 @@ function setup(kit: Kit): Game {
   let punch = 0;
   let mania = 0;
   let rankShown = -1;
+  let clapIn = 0;
+  let paces = 0;
+  /** Where the pigeon was a frame ago, and how fast that makes it: a mouse or a thumb moves it without a speed of its own. */
+  const was = { x: 0, z: PIGEON_HOME, vx: 0, vz: 0 };
+
+  /** A line from a director: the words from the kit, the voice from the trombone. */
+  const remark = (line: string, seconds: number) => { kit.hud.say(line, seconds); sound.mumble(line); };
 
   /** Shouts next to the pigeon, on the emptier side, so its face and the next paper stay in view. */
+  let wordSide = 1;
   const beside = (text: string, colour: string, size: number, life: number) => {
-    overlay.shout(text, meeting.x + (meeting.x > 0 ? -1.75 : 1.75) * meeting.size, TABLE_Y + 0.75 * meeting.size, meeting.z + 0.3, colour, size, life, 'peck');
+    wordSide = meeting.x > 0 ? -1 : 1;
+    overlay.shout(text, meeting.x + wordSide * BESIDE * meeting.size, TABLE_Y + 0.75 * meeting.size, meeting.z + 0.4, colour, size, life, 'peck', wordSide);
   };
 
   const meeting: Meeting = new Meeting({
@@ -73,7 +87,7 @@ function setup(kit: Kit): Game {
       if (!paper.annual) return;
       sound.looms();
       overlay.banner('PECK IT TO BITS!', '#ff6a55', 1.8, true);
-      kit.hud.say('"At last. The annual report."', 2.6);
+      remark('"At last. The annual report."', 2.6);
     },
     pecked(paper, finished) {
       const scraps = paper.annual || paper.report ? YELLOW_SHREDS : SHREDS;
@@ -88,6 +102,8 @@ function setup(kit: Kit): Game {
       pigeon.peck();
       impact.hit(strike.x, strike.z, size * (finished > 1 || annual ? 1.5 : 1), finished ? 0xffe9a8 : 0xffc04a, 7 + quarter * 2 + finished * 2);
       chart.knock(meeting.wobble, quarter);
+      sound.boing(meeting.wobble);
+      room.thump(0.7 + quarter * 0.16 + (finished > 1 || annual ? 0.4 : 0));
       if (!calm) {
         shake = Math.max(shake, 0.06 + quarter * 0.02 + (finished > 1 || annual ? 0.1 : 0));
         punch = Math.min(1, punch + 0.25 + quarter * 0.1 + (finished > 1 ? 0.3 : 0));
@@ -98,10 +114,11 @@ function setup(kit: Kit): Game {
           sound.coo(true, size);
           if (!calm) shake = 0.4;
           overlay.banner('REPORT DESTROYED!', '#ffffff', 1.4, true);
-          kit.hud.say('"I was not going to read it anyway."', 2.4);
+          remark('"I was not going to read it anyway."', 2.4);
         } else {
           sound.peck(ANNUAL_PECKS - annual.pecks, true);
-          overlay.shout(String(annual.pecks), meeting.x + 1.9 * (meeting.x > 0 ? -1 : 1), TABLE_Y + 1.6, meeting.z + 1, '#ffffff', 1.3 + (1 - annual.pecks / ANNUAL_PECKS) * 0.9, 0.3, 'peck');
+          wordSide = meeting.x > 0 ? -1 : 1;
+          overlay.shout(String(annual.pecks), meeting.x + wordSide * BESIDE * meeting.size, TABLE_Y + 1.6, meeting.z + 1, '#ffffff', 1.3 + (1 - annual.pecks / ANNUAL_PECKS) * 0.9, 0.3, 'peck', wordSide);
         }
         return;
       }
@@ -111,20 +128,21 @@ function setup(kit: Kit): Game {
         sound.combo(finished);
         beside(COMBOS[Math.min(COMBOS.length - 1, finished)], '#8ff0c8', 1.2 + finished * 0.12, 0.8);
       } else {
-        beside(meeting.pecked % 2 ? YES[Math.floor(Math.random() * YES.length)] : `+${points}`, '#ffffff', 0.95 + quarter * 0.08, 0.6);
+        const coos = meeting.pecked % 6 === 0;
+        beside(coos ? 'COO!!' : meeting.pecked % 2 ? YES[Math.floor(Math.random() * YES.length)] : `+${points}`, coos ? '#8ff0c8' : '#ffffff', (coos ? 1.25 : 0.95) + quarter * 0.08, 0.6);
       }
       // By the fourth quarter the board is throwing money.
       if (quarter >= 3) for (const side of [-3.3, 3.3]) confetti.burst(side, TABLE_Y + 1.6, -4 + Math.random() * 5, 5, 6, MONEY);
       if (meeting.pecked % 6 === 0) sound.coo(false, size);
       if (meeting.time > praiseAt && meeting.pecked > 3) {
         praiseAt = meeting.time + 7;
-        kit.hud.say(PRAISE[Math.floor(Math.random() * PRAISE.length)], 2.4);
+        remark(PRAISE[Math.floor(Math.random() * PRAISE.length)], 2.4);
       }
     },
     quarter(index) {
-      const { caption, remark } = QUARTERS[index];
-      overlay.banner(caption, '#ffe14a', 1.7, true);
-      kit.hud.say(remark, 2.8);
+      overlay.banner(QUARTERS[index].caption, '#ffe14a', 1.7, true);
+      remark(QUARTERS[index].remark, 2.8);
+      room.thump(1.4);
       praiseAt = meeting.time + 5;
       sound.quarter(index);
       sound.coo(true, QUARTERS[index].size);
@@ -136,18 +154,19 @@ function setup(kit: Kit): Game {
       sound.promote();
       overlay.banner(`${RANKS[rank].name.toUpperCase()}!`, '#8ff0c8', 1.3, false, 0.8);
     },
-    whiffed() { pigeon.peck(); sound.whiff(); impact.hit(meeting.beakX, meeting.beakZ, 0.55 * meeting.size, 0x8c98a8, 0); },
+    whiffed() { pigeon.peck(); sound.whiff(); room.thump(0.45); beside(WOOD[Math.floor(Math.random() * WOOD.length)], '#c9d3e0', 0.8, 0.45); impact.hit(meeting.beakX, meeting.beakZ, 0.55 * meeting.size, 0x8c98a8, 0); },
     read(paper, misses) {
       const at = board.read(paper.toX);
       papers.lift(paper, at);
       sound.gasp();
       sound.door();
       room.alarm();
+      room.thump(0.9);
       guard.alert(misses);
       if (!kit.reducedMotion) shake = 0.22;
       if (misses >= MAX_MISSES) { overlay.clear(); overlay.banner('IT IS A PIGEON!', '#ff6a55', 1.2, true); }
       else overlay.shout(misses === 1 ? 'THEY READ IT!' : 'LAST CHANCE!', at.x * 0.8, at.y + 1.1, at.z, '#ff6a55', 1.25, 1.5);
-      kit.hud.say(DOUBT[Math.min(DOUBT.length, misses) - 1], 2.6);
+      remark(DOUBT[Math.min(DOUBT.length, misses) - 1], 2.6);
       praiseAt = meeting.time + 4;
     },
     raised(multiplier) {
@@ -172,14 +191,14 @@ function setup(kit: Kit): Game {
         won,
         title: won ? rank : `Former ${rank}`,
         reason: won
-          ? 'The board gave you a standing ovation. Nobody noticed you are a pigeon.'
+          ? RANKS[meeting.rank].verdict
           : 'Three papers got read. Security threw bread, and you are only a pigeon.',
         results: [
           { label: 'Papers pecked', value: String(meeting.pecked) },
           { label: 'Best streak', value: String(meeting.bestStreak) },
           { label: 'Papers read', value: `${meeting.misses} of ${MAX_MISSES}` },
           { label: 'Time in charge', value: `${Math.floor(meeting.time)} s` },
-          ...(next ? [{ label: 'Next rank', value: next.name }, { label: 'Points short', value: String(next.from - meeting.score) }] : []),
+          ...(next ? [{ label: `To ${next.name}`, value: `+${next.from - meeting.score}` }] : []),
         ],
       });
     },
@@ -211,7 +230,7 @@ function setup(kit: Kit): Game {
     // How far things have got, 0 to 4. It runs on behind the end screen and settles for the title.
     mania += ((stage === 'waiting' ? 0 : meeting.quarter) - mania) * Math.min(1, dt * 3);
     const cheering = stage === 'bow' || (stage === 'over' && !shocked);
-    let { x, z, vx, vz } = meeting; // the strut and the dash for bread below move the pigeon after play has stopped
+    let { x, z } = meeting; // the strut and the dash for bread below move the pigeon after play has stopped
     const spot = guard.landed();
     if (shocked && spot) {
       if (!landed) { landed = true; sound.bread(); confetti.burst(spot.x, TABLE_Y, spot.z, 14 + meeting.quarter * 12, 3.5 + meeting.quarter, [0xffe3a8, 0xa8642a]); overlay.banner('BREAD!!', '#ffd98a', 1.4, true); }
@@ -225,8 +244,6 @@ function setup(kit: Kit): Game {
         meeting.z += toZ * go;
         x = meeting.x;
         z = meeting.z;
-        vx = toX * 3;
-        vz = toZ * 3;
       } else {
         nibble -= dt;
         if (nibble <= 0) { nibble = 0.24; pigeon.peck(); confetti.burst(spot.x, TABLE_Y, spot.z, 3, 2.2, [0xffe3a8]); }
@@ -235,11 +252,32 @@ function setup(kit: Kit): Game {
     if (cheering) {
       // A strut back to the middle for the ovation.
       const go = Math.min(1, dt * 4);
-      vx = -meeting.x * 3;
       meeting.x -= meeting.x * go;
       meeting.z += (PIGEON_HOME - meeting.z) * go;
       x = meeting.x;
       z = meeting.z;
+    }
+    if (dt > 0) {
+      const settle = 1 - Math.exp(-dt * 20);
+      was.vx += (Math.max(-12, Math.min(12, (x - was.x) / dt)) - was.vx) * settle;
+      was.vz += (Math.max(-12, Math.min(12, (z - was.z) / dt)) - was.vz) * settle;
+      was.x = x;
+      was.z = z;
+      if (playing) paces += Math.min(9, Math.hypot(was.vx, was.vz)) * dt * 1.7;
+      if (paces >= 0.5) { paces = 0; sound.step(); }
+    }
+    const { vx, vz } = was;
+    if (playing) {
+      overlay.carry('peck', x + wordSide * BESIDE * meeting.size, z + 0.4);
+      // The clapping has a caption as well, bigger and quicker as it gets out of hand.
+      clapIn -= dt;
+      const loud = cheering ? 1 : meeting.applause;
+      if (clapIn <= 0 && loud > 0.2 && !shocked) {
+        clapIn = 1.15 - loud * 0.8;
+        // From the far side of the table when the pigeon is near one edge, so the word never lands on it.
+        const at = board.clapper(Math.abs(meeting.x) > 0.5 ? -Math.sign(meeting.x) : 0);
+        overlay.shout(cheering ? 'BRAVO!' : meeting.quarter >= 3 && Math.random() < 0.3 ? 'WOOO!' : 'CLAP!', at.x, at.y, at.z, '#ffe9b8', 0.62 + loud * 0.2, 0.42, at.x < 0 ? 'clap left' : 'clap right');
+      }
     }
     hop = cheering ? Math.abs(Math.sin(clock * 7)) * 0.35 : 0;
     pigeon.update(dt, { x, y: TABLE_Y + hop, z, vx, vz, pride: cheering ? 1 : meeting.applause, smitten: shocked, size: meeting.size, hats: QUARTERS[meeting.quarter].hats, shades: meeting.quarter >= 3 });
@@ -275,6 +313,8 @@ function setup(kit: Kit): Game {
     menu += ((playing ? 0 : 1) - menu) * (kit.reducedMotion ? 1 : 1 - Math.exp(-dt * 7));
     camera.rotateY(menuYaw * menu);
     camera.rotateX(menuPitch * menu);
+    // The building has left the ground, and it is not a smooth ride.
+    if (!kit.reducedMotion && mania > 2) camera.rotateZ(Math.sin(clock * 1.7) * 0.028 * (mania - 2) * (1 - menu));
   };
 
   // The camera sits past the foot of the table. A tall view stands further back and
@@ -315,6 +355,10 @@ function setup(kit: Kit): Game {
       praiseAt = 5;
       landed = false;
       nibble = 0;
+      clapIn = 0;
+      paces = 0;
+      was.x = 0;
+      was.z = PIGEON_HOME;
       sound.gavel();
       sound.coo(false, 1);
     },
@@ -365,7 +409,7 @@ function setup(kit: Kit): Game {
 export const gameDefinition: GameDefinition = {
   title: 'Pigeon CEO',
   tagline: 'You are a pigeon. Nobody has noticed.',
-  briefing: 'Peck the agenda papers before a human reads one. Three get read and security throws bread. Hold the chair for 40 seconds.',
+  briefing: 'Peck the agenda papers before a human reads one. Miss three and security throws bread. Last 40 seconds and get ranked, Intern to Supreme Coo.',
   theme: { accent: '#ffcf3f', ink: '#fff8e6', surface: '#1f3b63' },
   actions: { primary: 'Peck' },
   setup,

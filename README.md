@@ -19,9 +19,13 @@ delivered `dist/index.html` also has a title, description, favicon and share tag
 `index.html` is protected. `npm run build` empties `dist/`, so to keep them, put `og.jpg` and those
 head lines back afterwards.
 
-Last checked with the final source: the build and the typecheck pass, and six full rounds from 320
-to 1280 wide (touch, keys, mouse, reduced motion, idle) ran from Play to the end screen to Play again with
-no console errors. How each check was made, and what was not checked, is in [DESIGN.md](DESIGN.md#validation).
+Play: move with the mouse, A and D, the arrow keys, a thumb or a controller stick. Peck with a click, Space,
+F, the Peck button or A on a controller.
+
+Last checked with the final source: the build and the typecheck pass, six full rounds from 320 to 1280 wide
+(one with reduced motion, one doing nothing) ran from Play to the end screen with no console errors, and all 23
+checks of keyboard, mouse, touch and controller passed. The frame rate was not measured on real graphics
+hardware. How each check was made, and what was not checked, is in [DESIGN.md](DESIGN.md#validation).
 
 ## The template: Tokies game template
 

@@ -92,12 +92,12 @@ const mix = (a: number, b: number, t: number): number => a + (b - a) * Math.min(
 
 /** Seconds between shoves at this moment of the round. */
 export function paperGap(time: number): number {
-  return mix(1.75, 0.52, Math.pow(time / ROUND_SECONDS, 0.75));
+  return mix(1.4, 0.52, Math.pow(time / ROUND_SECONDS, 0.75));
 }
 
 /** How fast a paper slides when it is dealt at this moment of the round. */
 export function paperSpeed(time: number): number {
-  return mix(2.6, 6.4, time / ROUND_SECONDS);
+  return mix(3, 6.4, time / ROUND_SECONDS);
 }
 
 export function multiplierFor(streak: number): number {
@@ -106,15 +106,20 @@ export function multiplierFor(streak: number): number {
   return multiplier;
 }
 
-export interface Rank { from: number; name: string }
+export interface Rank {
+  from: number;
+  name: string;
+  /** What the board says about it when the round is won. */
+  verdict: string;
+}
 
 export const RANKS: readonly Rank[] = [
-  { from: 0, name: 'Intern' },
-  { from: 1500, name: 'Crumb Analyst' },
-  { from: 5000, name: 'Middle Pigeonment' },
-  { from: 12000, name: 'Vice Pigeon' },
-  { from: 27000, name: 'Chief Eggsecutive' },
-  { from: 37000, name: 'Supreme Coo' },
+  { from: 0, name: 'Intern', verdict: 'You kept the chair and got a lanyard. Nobody noticed you are a pigeon.' },
+  { from: 1500, name: 'Crumb Analyst', verdict: 'The board loved your report on crumbs. Nobody asked why you ate it.' },
+  { from: 5000, name: 'Middle Pigeonment', verdict: 'You ate the agenda and called it a strategy. Everybody clapped.' },
+  { from: 14000, name: 'Vice Pigeon', verdict: 'They gave you a corner office. You asked for a ledge.' },
+  { from: 31000, name: 'Chief Eggsecutive', verdict: 'A standing ovation in zero gravity. Still nobody has noticed the beak.' },
+  { from: 41500, name: 'Supreme Coo', verdict: 'They are building your statue. You already know what you will do to it.' },
 ];
 
 /** Where a score stands in RANKS. */

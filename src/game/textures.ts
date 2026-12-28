@@ -138,6 +138,63 @@ export function skyline(kit: Kit): THREE.CanvasTexture {
   return texture;
 }
 
+/** What is behind the wallpaper once the building has left: stars, a ringed planet and a slice of toast. */
+export function deepSpace(kit: Kit): THREE.CanvasTexture {
+  const w = 1600;
+  const h = 480;
+  const canvas = kit.canvas2d(w, h);
+  const ctx = pen(canvas);
+  const rand = makeRng(77);
+  const deep = ctx.createLinearGradient(0, 0, 0, h);
+  deep.addColorStop(0, '#0d0b33');
+  deep.addColorStop(0.6, '#3a1d78');
+  deep.addColorStop(1, '#8c2f8f');
+  ctx.fillStyle = deep;
+  ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 520; i += 1) {
+    const r = 0.8 + rand() * rand() * 3.4;
+    ctx.fillStyle = ['#ffffff', '#ffe9a8', '#b9d8ff'][i % 3];
+    ctx.globalAlpha = 0.45 + rand() * 0.55;
+    ctx.beginPath();
+    ctx.arc(rand() * w, rand() * h, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // Ringed planets, one at each side so that every view has one.
+  for (const [x, y, r, body, ring] of [[1050, 330, 46, 0, 1], [470, 120, 38, 1, 0]]) {
+    ctx.fillStyle = body ? '#4fd0c0' : '#ff9d5c';
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = ring ? '#ffe14a' : '#ffffff';
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.ellipse(x, y, r * 1.8, r * 0.42, -0.35, 0.35, Math.PI - 0.35);
+    ctx.stroke();
+  }
+  // The moon has competition.
+  for (const [x, y, size, lean] of [[640, 330, 1, -0.3], [905, 90, 1.25, 0.35], [1290, 170, 0.8, 0.2], [200, 300, 0.8, -0.2]]) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(lean);
+    ctx.scale(size, size);
+    for (const [grow, colour] of [[1, 0], [0.82, 1]]) {
+      ctx.fillStyle = colour ? '#ffe3a8' : '#b46a2c';
+      ctx.beginPath();
+      ctx.ellipse(0, -14 * grow, 40 * grow, 28 * grow, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(-31 * grow, -14 * grow, 62 * grow, 52 * grow);
+    }
+    ctx.fillStyle = '#17181c';
+    for (const eye of [-11, 11]) { ctx.beginPath(); ctx.arc(eye, 2, 3.4, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillRect(-8, 14, 16, 3);
+    ctx.restore();
+  }
+  const texture = finish(canvas, true);
+  texture.wrapS = THREE.RepeatWrapping;
+  return texture;
+}
+
 /** Breaks a line into rows that fit, at the size given on the context. */
 function rows(ctx: CanvasRenderingContext2D, text: string, width: number): string[] {
   const out: string[] = [];
