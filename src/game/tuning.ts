@@ -40,22 +40,64 @@ export const REPORT_CHANCE = 0.2;
 export const REPORT_KNOCK = 0.8;
 
 export const PAGE_POINTS = 100;
-/** Papers in a row needed for x2, x3, x4 and x5. */
-export const STREAK_STEPS: readonly number[] = [4, 9, 15, 22];
+/** Papers in a row needed for x2, x3 and so on. */
+export const STREAK_STEPS: readonly number[] = [4, 9, 15, 22, 30, 40];
 
-export const BREAD_SECONDS = 2.5;
-export const BOW_SECONDS = 1.7;
+export const BREAD_SECONDS = 2.7;
+export const BOW_SECONDS = 1.9;
+
+/**
+ * The financial year of one round. Nothing new to learn in any of them: the
+ * same peck, on a bigger bird, against more and bigger paper.
+ */
+export interface Quarter {
+  from: number;
+  /** Shouted as it begins. */
+  caption: string;
+  /** What a director says about it, noticing nothing. */
+  remark: string;
+  /** How big the pigeon is. Its beak reaches further by the same amount. */
+  size: number;
+  hats: number;
+  /** How big a page is. */
+  page: number;
+  /** Most papers in one shove, and how likely a shove is more than one. */
+  shove: number;
+  shoveChance: number;
+}
+
+export const QUARTERS: readonly Quarter[] = [
+  { from: 0, caption: 'Q1: ACT NORMAL', remark: '"Good morning, boss."', size: 1, hats: 0, page: 1, shove: 1, shoveChance: 0 },
+  { from: 8, caption: 'Q2: BIGGER BIRD', remark: '"Has the CEO been to the gym?"', size: 1.17, hats: 1, page: 1.1, shove: 2, shoveChance: 0.35 },
+  { from: 16, caption: 'Q3: MORE HATS', remark: '"Two hats. Twice the leadership."', size: 1.34, hats: 2, page: 1.2, shove: 2, shoveChance: 0.6 },
+  { from: 24, caption: 'Q4: LINE GO UP', remark: '"The building is taking off. Bullish."', size: 1.52, hats: 3, page: 1.3, shove: 3, shoveChance: 0.75 },
+  { from: 31.5, caption: 'Q5 IS NOT REAL', remark: '"We are in space. Great quarter."', size: 1.72, hats: 5, page: 1.4, shove: 4, shoveChance: 0.9 },
+];
+
+export function quarterAt(time: number): number {
+  let now = 0;
+  QUARTERS.forEach((quarter, i) => { if (time >= quarter.from) now = i; });
+  return now;
+}
+
+/** The last paper of the year is as wide as the table. The table is cleared for it first. */
+export const ANNUAL_AT = 33.4;
+export const ANNUAL_HUSH = 1.1;
+export const ANNUAL_PECKS = 18;
+export const ANNUAL_SPEED = 2.5;
+export const ANNUAL_KNOCK = 0.4;
+export const ANNUAL_BONUS = 10;
 
 const mix = (a: number, b: number, t: number): number => a + (b - a) * Math.min(1, Math.max(0, t));
 
-/** Seconds between papers at this moment of the round. */
+/** Seconds between shoves at this moment of the round. */
 export function paperGap(time: number): number {
-  return mix(1.8, 0.66, Math.pow(time / ROUND_SECONDS, 0.75));
+  return mix(1.75, 0.52, Math.pow(time / ROUND_SECONDS, 0.75));
 }
 
 /** How fast a paper slides when it is dealt at this moment of the round. */
 export function paperSpeed(time: number): number {
-  return mix(2.6, 5.3, time / ROUND_SECONDS);
+  return mix(2.6, 6.4, time / ROUND_SECONDS);
 }
 
 export function multiplierFor(streak: number): number {
@@ -64,19 +106,20 @@ export function multiplierFor(streak: number): number {
   return multiplier;
 }
 
-interface Rank { from: number; name: string }
+export interface Rank { from: number; name: string }
 
-const RANKS: readonly Rank[] = [
+export const RANKS: readonly Rank[] = [
   { from: 0, name: 'Intern' },
-  { from: 1200, name: 'Junior Crumb Analyst' },
-  { from: 4000, name: 'Middle Pigeonment' },
-  { from: 7500, name: 'Vice Pigeon' },
-  { from: 11000, name: 'Chief Eggsecutive' },
-  { from: 14500, name: 'Supreme Coo' },
+  { from: 1500, name: 'Crumb Analyst' },
+  { from: 5000, name: 'Middle Pigeonment' },
+  { from: 12000, name: 'Vice Pigeon' },
+  { from: 27000, name: 'Chief Eggsecutive' },
+  { from: 37000, name: 'Supreme Coo' },
 ];
 
-export function rankFor(score: number): string {
-  let name = RANKS[0].name;
-  for (const rank of RANKS) if (score >= rank.from) name = rank.name;
-  return name;
+/** Where a score stands in RANKS. */
+export function rankIndex(score: number): number {
+  let at = 0;
+  RANKS.forEach((rank, i) => { if (score >= rank.from) at = i; });
+  return at;
 }

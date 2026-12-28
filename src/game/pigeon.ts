@@ -15,6 +15,11 @@ export interface PigeonPose {
   pride: number;
   /** The bread is out: eyes wide, no dignity. */
   smitten: boolean;
+  /** Times its first size. */
+  size: number;
+  /** Hats worn, one on top of the other. */
+  hats: number;
+  shades: boolean;
 }
 
 export interface Pigeon {
@@ -24,6 +29,7 @@ export interface Pigeon {
 }
 
 const PECK_TIME = 0.24;
+const HAT_RISE = 0.33;
 
 export function buildPigeon(kit: Kit, shop: Shop): Pigeon {
   const grey = shop.cloth(0x8fa0b5);
@@ -126,6 +132,31 @@ export function buildPigeon(kit: Kit, shop: Shop): Pigeon {
     eyes.push(eye);
   }
 
+  // A top hat for every good quarter. Each stands on the one below, so the whole tower sways.
+  const felt = shop.cloth(0x2a2438);
+  const bands = [tieMaterial, shop.smooth(0xffcf3f, 0.5), shop.smooth(0x2e9c8f, 0.5)];
+  const hats: THREE.Group[] = [];
+  for (let i = 0; i < 5; i += 1) {
+    const hat = new THREE.Group();
+    hat.position.set(0, i ? HAT_RISE : 0.32, 0);
+    put(hat, new THREE.CylinderGeometry(0.36, 0.36, 0.045, 24), felt, 0, 0.02, 0);
+    put(hat, new THREE.CylinderGeometry(0.25, 0.22, HAT_RISE - 0.02, 24), felt, 0, HAT_RISE / 2 + 0.02, 0);
+    put(hat, new THREE.CylinderGeometry(0.238, 0.23, 0.09, 24), bands[i % bands.length], 0, 0.1, 0);
+    fuse(hat);
+    hat.scale.setScalar(0.001);
+    (i ? hats[i - 1] : head).add(hat);
+    hats.push(hat);
+  }
+  // Square sunglasses that come down when the line goes up.
+  const shades = new THREE.Group();
+  put(shades, new THREE.BoxGeometry(0.74, 0.05, 0.06), black, 0, 0.06, 0);
+  for (const side of [-1, 1]) {
+    put(shades, new THREE.BoxGeometry(0.3, 0.17, 0.06), black, side * 0.2, -0.02, 0);
+    put(shades, new THREE.BoxGeometry(0.07, 0.05, 0.065), white, side * 0.2 - 0.07, 0.02, 0.005);
+  }
+  fuse(shades);
+  head.add(shades);
+
   for (const part of [body, neck, tie, head, ...legs, ...wings, ...eyes]) fuse(part);
 
   let peckAt = 1;
@@ -136,10 +167,15 @@ export function buildPigeon(kit: Kit, shop: Shop): Pigeon {
   let tieSpeed = 0;
   let lastVx = 0;
   let lean = 0;
+  let sway = 0;
+  let swaySpeed = 0;
+  let lastSway = 0;
+  let drop = 0;
+  const grown = hats.map(() => 0);
 
   return {
     group,
-    peck() { peckAt = 0; tieSpeed += 5; },
+    peck() { peckAt = 0; tieSpeed += 5; swaySpeed += (Math.random() < 0.5 ? -1 : 1) * 2.4; },
     update(dt, pose) {
       clock += dt;
       peckAt = Math.min(1, peckAt + dt / PECK_TIME);
@@ -186,6 +222,25 @@ export function buildPigeon(kit: Kit, shop: Shop): Pigeon {
       const wide = pose.smitten ? 1.55 : 1;
       for (const eye of eyes) eye.scale.set(wide, blink < 0 && !pose.smitten ? 0.1 : wide, wide);
 
+      swaySpeed += (-sway * 130 - swaySpeed * 5 - (pose.vx - lastSway) * 1.6) * dt;
+      lastSway = pose.vx;
+      sway = Math.max(-0.4, Math.min(0.4, sway + swaySpeed * dt));
+      hats.forEach((hat, i) => {
+        // Pops on a little too big and settles.
+        grown[i] = Math.max(0, Math.min(1, grown[i] + (i < pose.hats ? dt * 3.2 : -dt * 8)));
+        const t = grown[i];
+        hat.scale.setScalar(Math.max(0.001, t + Math.sin(t * Math.PI) * 0.45));
+        hat.visible = t > 0;
+        hat.rotation.z = sway * 0.45 + Math.sin(clock * 3.1 + i * 0.9) * 0.022 * i;
+        // The bottom hat tips back as the head goes down, so the tower never hides the bird that is wearing it.
+        hat.rotation.x = i ? down * 0.05 : -down * 1.05;
+      });
+      drop += ((pose.shades && !pose.smitten ? 1 : 0) - drop) * Math.min(1, dt * 6);
+      shades.visible = drop > 0.02;
+      shades.position.set(0, 0.15 + (1 - drop) * 0.9, 0.36);
+      shades.scale.setScalar(0.3 + drop * 0.85);
+
+      group.scale.setScalar(pose.size);
       group.position.set(pose.x, pose.y, pose.z);
     },
   };

@@ -4,17 +4,18 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { Kit } from '../platform/kit/types';
 import { fuse, put, type Shop } from './materials';
-import { carpet, grain, portrait, sign, skyline, wood } from './textures';
+import { SKY_STORIES, carpet, grain, portrait, sign, skyline, wood } from './textures';
 import { TABLE_FOOT_Z, TABLE_HALF_WIDTH, TABLE_HEAD_Z, TABLE_Y } from './tuning';
 
 export const WALL_Z = -7.2;
-export const CHART = { x: -0.25, y: 6.1 };
+export const CHART = { x: -0.25, y: 5.32 };
 export const DOOR_X = 3.15;
 
 export interface Room {
   /** Turns the room light red for a moment when a paper is read. */
   alarm(): void;
-  update(dt: number): void;
+  /** `mania` is 0 to 4. The building goes up with the stock, and the light goes with it. */
+  update(dt: number, mania: number): void;
 }
 
 export function buildRoom(kit: Kit, scene: THREE.Scene, shop: Shop): Room {
@@ -22,7 +23,7 @@ export function buildRoom(kit: Kit, scene: THREE.Scene, shop: Shop): Room {
   scene.fog = new THREE.Fog(0xe9dcc3, 22, 60);
   const generator = new THREE.PMREMGenerator(kit.renderer);
   scene.environment = generator.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.42;
+  scene.environmentIntensity = 0.2;
   generator.dispose();
 
   const hemisphere = new THREE.HemisphereLight(0xfff4de, 0x6d5a4a, 1.15);
@@ -75,14 +76,15 @@ export function buildRoom(kit: Kit, scene: THREE.Scene, shop: Shop): Room {
   put(scene, new THREE.BoxGeometry(1.7, 2.7, 0.3), leather, 0, 1.75, TABLE_HEAD_Z - 0.75);
   for (const side of [-1, 1]) put(scene, new THREE.SphereGeometry(0.13, 12, 10), shop.metal(0xe2b95a), side * 0.75, 3.15, TABLE_HEAD_Z - 0.75);
 
-  // Window on the left, founder beyond it, company name up high.
+  // Window on the left, founder beyond it, and the name of the game over the chart. Nobody has read that either.
   const trim = shop.smooth(0xfff6e2, 0.6);
-  put(scene, new THREE.PlaneGeometry(3.3, 3.1), new THREE.MeshBasicMaterial({ map: skyline(kit) }), -4.75, 4.3, WALL_Z + 0.05).castShadow = false;
+  const view = skyline(kit);
+  put(scene, new THREE.PlaneGeometry(3.3, 3.1), new THREE.MeshBasicMaterial({ map: view }), -4.75, 4.3, WALL_Z + 0.05).castShadow = false;
   for (const y of [2.7, 5.9]) put(scene, new THREE.BoxGeometry(3.7, 0.2, 0.25), trim, -4.75, y, WALL_Z + 0.1);
   for (const x of [-6.45, -4.75, -3.05]) put(scene, new THREE.BoxGeometry(0.16, 3.3, 0.22), trim, x, 4.3, WALL_Z + 0.1);
   put(scene, new THREE.BoxGeometry(1.75, 2.15, 0.14), shop.metal(0xd8a63e), 5.9, 4.4, WALL_Z + 0.06);
   put(scene, new THREE.PlaneGeometry(1.5, 1.88), shop.printed(portrait(kit)), 5.9, 4.4, WALL_Z + 0.15).castShadow = false;
-  put(scene, new THREE.BoxGeometry(5.7, 0.8, 0.12), shop.printed(sign(kit, 'COO & COMPANY', '#1f3b63', '#ffe9b8', 640, 96)), 0, 6.85, WALL_Z + 0.08);
+  put(scene, new THREE.BoxGeometry(4.4, 0.62, 0.12), shop.printed(sign(kit, 'PIGEON CEO', '#1f3b63', '#ffe9b8', 640, 90)), 0.35, 5.76, WALL_Z + 0.08);
 
   // A plant nobody waters.
   const leaf = shop.smooth(0x3e8a4a, 0.6);
@@ -96,13 +98,20 @@ export function buildRoom(kit: Kit, scene: THREE.Scene, shop: Shop): Room {
 
   const calm = new THREE.Color(0xfff4de);
   const red = new THREE.Color(0xff5a3c);
+  const noon = new THREE.Color(0xfff0d2);
+  const space = new THREE.Color(0xb9a4ff);
   let alarm = 0;
+  let altitude = 0;
   return {
     alarm() { alarm = kit.reducedMotion ? 0.35 : 1; },
-    update(dt) {
+    update(dt, mania) {
       alarm = Math.max(0, alarm - dt * 1.6);
       hemisphere.color.lerpColors(calm, red, alarm);
-      lamp.color.setHex(0xfff0d2).lerp(red, alarm * 0.6);
+      const high = Math.max(0, Math.min(1, (mania - 2) / 2));
+      altitude += (high - altitude) * Math.min(1, dt * 0.9);
+      view.offset.y = altitude * (SKY_STORIES - 1) / SKY_STORIES;
+      hemisphere.color.lerp(space, altitude * 0.45 * (1 - alarm));
+      lamp.color.copy(noon).lerp(space, altitude * 0.55).lerp(red, alarm * 0.6);
     },
   };
 }

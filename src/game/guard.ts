@@ -1,5 +1,6 @@
 // Security. One misread paper opens the door, two bring the guard in with a
-// loaf, and three send a slice of it down the table.
+// loaf, and three send slices of it down the table: the bigger the bird, the
+// bigger the bread and the more of it.
 import * as THREE from 'three';
 import { fuse, put, stretch, type Shop } from './materials';
 import { sign } from './textures';
@@ -9,7 +10,7 @@ import { TABLE_Y } from './tuning';
 export interface Guard {
   /** 0 to 3 papers read. */
   alert(level: number): void;
-  throwBread(): void;
+  throwBread(size: number, slices: number): void;
   reset(): void;
   update(dt: number): void;
   /** Where the bread lies once it has landed, or null. */
@@ -18,6 +19,8 @@ export interface Guard {
 
 const FLIGHT = 0.65;
 const WIND_UP = 0.3;
+/** Where each slice comes down, measured from BREAD_SPOT. */
+const SCATTER: ReadonlyArray<readonly [number, number]> = [[0, 0], [-1.9, 0.4], [0.7, 1.5], [-0.9, 1.7], [-2.2, 1.9]];
 export const BREAD_SPOT: readonly [number, number] = [0.75, -2.1];
 
 export function buildGuard(kit: Kit, scene: THREE.Scene, shop: Shop, doorX: number, wallZ: number): Guard {
@@ -67,27 +70,35 @@ export function buildGuard(kit: Kit, scene: THREE.Scene, shop: Shop, doorX: numb
   slice.bezierCurveTo(0.68, 0.2, 0.55, 0.58, 0, 0.58);
   slice.bezierCurveTo(-0.55, 0.58, -0.68, 0.2, -0.42, 0.1);
   slice.closePath();
-  const bread = new THREE.Group();
   const crust = shop.cloth(0xa8642a);
   const crumb = shop.cloth(0xffe3a8);
-  put(bread, new THREE.ExtrudeGeometry(slice, { depth: 0.2, bevelEnabled: false }), crust, 0, 0, -0.1);
-  const inside = put(bread, new THREE.ExtrudeGeometry(slice, { depth: 0.24, bevelEnabled: false }), crumb, 0, 0, -0.12);
-  inside.scale.set(0.84, 0.84, 1);
-  scene.add(bread);
+  const outer = new THREE.ExtrudeGeometry(slice, { depth: 0.2, bevelEnabled: false });
+  const inner = new THREE.ExtrudeGeometry(slice, { depth: 0.24, bevelEnabled: false });
+  // The first slice is the one that counts. The rest land around it.
+  const loaf = SCATTER.map((): THREE.Group => {
+    const bread = new THREE.Group();
+    put(bread, outer, crust, 0, 0, -0.1);
+    put(bread, inner, crumb, 0, 0, -0.12).scale.set(0.84, 0.84, 1);
+    scene.add(bread);
+    return bread;
+  });
 
   let level = 0;
   let open = 0;
   let step = 0;
   let thrown = -1;
+  let size = 1;
+  let slices = 1;
   const from = new THREE.Vector3();
   const to = new THREE.Vector3(BREAD_SPOT[0], TABLE_Y + 0.14, BREAD_SPOT[1]);
+  const spot = new THREE.Vector3();
   const shoulder = new THREE.Vector3();
   const reach = new THREE.Vector3();
 
   return {
     alert(next) { level = next; },
-    throwBread() { thrown = 0; },
-    reset() { level = 0; thrown = -1; open = 0; step = 0; },
+    throwBread(scale, count) { thrown = 0; size = scale; slices = count; },
+    reset() { size = 1; slices = 1; level = 0; thrown = -1; open = 0; step = 0; },
     landed() { return thrown >= WIND_UP + FLIGHT ? to : null; },
     update(dt) {
       if (thrown >= 0) thrown += dt;
@@ -111,19 +122,25 @@ export function buildGuard(kit: Kit, scene: THREE.Scene, shop: Shop, doorX: numb
         stretch(arms[i], shoulder, palm.position);
       });
 
-      bread.visible = group.visible && level >= 2;
-      if (!bread.visible) return;
-      group.updateMatrixWorld();
-      from.copy(hands[0].position);
-      from.y += 0.4;
-      group.localToWorld(from);
-      const flight = (thrown - WIND_UP) / FLIGHT;
-      if (thrown < WIND_UP) { bread.position.copy(from); bread.rotation.set(0, 0, 0.1); } else {
-        const t = Math.min(1, flight);
-        bread.position.lerpVectors(from, to, t);
-        bread.position.y += Math.sin(t * Math.PI) * 2.2;
-        bread.rotation.set(-Math.PI / 2 * t - (1 - t) * 7, 0, t * 6.6);
+      const seen = group.visible && level >= 2;
+      if (seen) {
+        group.updateMatrixWorld();
+        from.copy(hands[0].position);
+        from.y += 0.4;
+        group.localToWorld(from);
       }
+      loaf.forEach((bread, i) => {
+        const since = thrown - WIND_UP - i * 0.11;
+        bread.visible = seen && (i === 0 || (i < slices && since > 0));
+        if (!bread.visible) return;
+        if (since < 0) { bread.scale.setScalar(1); bread.position.copy(from); bread.rotation.set(0, 0, 0.1); return; }
+        const t = Math.min(1, since / FLIGHT);
+        bread.scale.setScalar(1 + (size - 1) * t);
+        spot.set(to.x + SCATTER[i][0], to.y + i * 0.01, to.z + SCATTER[i][1]);
+        bread.position.lerpVectors(from, spot, t);
+        bread.position.y += Math.sin(t * Math.PI) * 2.2;
+        bread.rotation.set(-Math.PI / 2 * t - (1 - t) * 7, 0, t * 6.6 + i * 1.3 * t);
+      });
     },
   };
 }

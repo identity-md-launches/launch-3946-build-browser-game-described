@@ -90,27 +90,52 @@ export function carpet(kit: Kit): THREE.CanvasTexture {
   return finish(canvas, true, 7, 7);
 }
 
-/** Tall buildings in a hard noon sky, for behind the window. */
+/** What the window looks onto, as a strip four windows tall: the city, then sky, then space with a moon. */
+export const SKY_STORIES = 4;
 export function skyline(kit: Kit): THREE.CanvasTexture {
-  const canvas = kit.canvas2d(384, 384);
+  const size = 384;
+  const tall = size * SKY_STORIES;
+  const canvas = kit.canvas2d(size, tall);
   const ctx = pen(canvas);
   const rand = makeRng(21);
-  const sky = ctx.createLinearGradient(0, 0, 0, 384);
-  sky.addColorStop(0, '#5fb6ea');
+  const sky = ctx.createLinearGradient(0, 0, 0, tall);
+  sky.addColorStop(0, '#0c1030');
+  sky.addColorStop(0.3, '#1b2a66');
+  sky.addColorStop(0.55, '#4a8fd6');
+  sky.addColorStop(0.75, '#5fb6ea');
   sky.addColorStop(1, '#d9f0f7');
   ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, 384, 384);
+  ctx.fillRect(0, 0, size, tall);
+  for (let i = 0; i < 130; i += 1) {
+    const y = rand() * size * 1.6;
+    ctx.fillStyle = `rgba(255,255,255,${1 - y / (size * 1.7)})`;
+    ctx.fillRect(rand() * size, y, 2 + rand() * 3, 2 + rand() * 3);
+  }
+  ctx.fillStyle = '#f4efd8';
+  ctx.beginPath();
+  ctx.arc(size * 0.6, size * 0.45, 92, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#d3cbb0';
+  for (const [x, y, r] of [[0.5, 0.36, 20], [0.7, 0.5, 26], [0.55, 0.58, 13], [0.72, 0.33, 10]]) { ctx.beginPath(); ctx.arc(size * x, size * y, r, 0, Math.PI * 2); ctx.fill(); }
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  for (let i = 0; i < 9; i += 1) {
+    const x = rand() * size;
+    const y = size * (1.9 + rand() * 1.1);
+    for (let k = 0; k < 4; k += 1) { ctx.beginPath(); ctx.arc(x + k * 26, y + (k % 2) * -14, 20 + rand() * 12, 0, Math.PI * 2); ctx.fill(); }
+  }
   for (let row = 0; row < 2; row += 1) {
-    for (let x = -10; x < 384; x += 34 + rand() * 22) {
+    for (let x = -10; x < size; x += 34 + rand() * 22) {
       const w = 34 + rand() * 26;
       const h = 90 + rand() * 150 - row * 50;
       ctx.fillStyle = row ? '#4b6a86' : '#8fb0c6';
-      ctx.fillRect(x, 384 - h, w, h);
+      ctx.fillRect(x, tall - h, w, h);
       ctx.fillStyle = row ? '#f7e29a' : '#cfe2ee';
-      for (let wy = 384 - h + 8; wy < 380; wy += 14) for (let wx = x + 6; wx < x + w - 6; wx += 11) if (rand() < 0.6) ctx.fillRect(wx, wy, 5, 7);
+      for (let wy = tall - h + 8; wy < tall - 4; wy += 14) for (let wx = x + 6; wx < x + w - 6; wx += 11) if (rand() < 0.6) ctx.fillRect(wx, wy, 5, 7);
     }
   }
-  return finish(canvas, true);
+  const texture = finish(canvas, true);
+  texture.repeat.set(1, 1 / SKY_STORIES);
+  return texture;
 }
 
 /** Breaks a line into rows that fit, at the size given on the context. */
@@ -149,6 +174,26 @@ export function agendaPaper(kit: Kit, headline: string, item: number, report: bo
   lines.forEach((line, i) => ctx.fillText(line, 128, 166 + (i - (lines.length - 1) / 2) * size * 1.08));
   ctx.fillStyle = 'rgba(23,24,28,0.3)';
   for (let i = 0; i < 3; i += 1) ctx.fillRect(20, 284 + i * 15, i === 2 ? 120 : 216, 6);
+  return finish(canvas, true);
+}
+
+/** The last paper of the year, printed to be read from the far wall. */
+export function annualReport(kit: Kit): THREE.CanvasTexture {
+  const canvas = kit.canvas2d(640, 440);
+  const ctx = pen(canvas);
+  ctx.fillStyle = '#ffe27a';
+  ctx.fillRect(0, 0, 640, 440);
+  ctx.fillStyle = '#c4321f';
+  ctx.fillRect(0, 0, 640, 92);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `900 58px ${DISPLAY}`;
+  ctx.fillText('ANNUAL REPORT', 320, 48, 600);
+  ctx.fillStyle = '#17181c';
+  ctx.font = `900 122px ${DISPLAY}`;
+  ctx.fillText('THE CEO IS', 320, 186, 600);
+  ctx.fillText('A PIGEON', 320, 326, 600);
   return finish(canvas, true);
 }
 

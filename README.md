@@ -1,4 +1,29 @@
-# Tokies game template
+# Pigeon CEO
+
+You are a pigeon in a tie chairing a board meeting, and nobody has noticed. Peck the agenda papers
+before a human reads one. 40 seconds a round, then a rank from Intern to Supreme Coo.
+
+The game is `src/game`; the rest of the repository is the Tokies template described below.
+
+```bash
+npm install
+npm run dev                   # play it while working on it
+npm run build                 # read the source, then rebuild dist/
+npx vite preview              # serve the built dist/
+npx tsc --noEmit              # typecheck
+```
+
+`dist/` is a static site with relative addresses: any web server can host it from any folder. The
+delivered `dist/index.html` also has a title, description, favicon and share tags in its head, and
+`dist/og.jpg` is the share picture. They were added after the build because the template's
+`index.html` is protected. `npm run build` empties `dist/`, so to keep them, put `og.jpg` and those
+head lines back afterwards.
+
+Last checked with the final source: the build and the typecheck pass, and six full rounds from 320
+to 1280 wide (touch, keys, mouse, reduced motion, idle) ran from Play to the end screen to Play again with
+no console errors. How each check was made, and what was not checked, is in [DESIGN.md](DESIGN.md#validation).
+
+## The template: Tokies game template
 
 A Vite + Three.js starting point for the browser games that launch on Tokies.
 A game built on it runs in a sandboxed frame with no network, generates everything
@@ -8,7 +33,7 @@ One kit serves every kind of game. The brief of each job says which kind it is b
 (an adventure, an arcade game, a joke game, a puzzle, a calm place, or whatever its
 creator described) and with that how long a run is, how it ends and what it is scored on.
 
-The sample game is Lamplight: a lamplighter crossing a fogbound ruin at night.
+The template's sample game, Lamplight, has been replaced here by Pigeon CEO.
 
 ## Run it
 

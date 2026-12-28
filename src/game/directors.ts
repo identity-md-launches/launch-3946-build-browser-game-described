@@ -13,6 +13,8 @@ export interface Board {
 
 export interface BoardState {
   applause: number;
+  /** 0 to 4: how far the year has got out of hand. Bigger hands, bigger heads, feet off the floor. */
+  mania: number;
   /** What everyone is looking at. */
   lookX: number;
   lookZ: number;
@@ -143,8 +145,13 @@ export function buildBoard(scene: THREE.Scene, shop: Shop): Board {
         const reading = person.reading > 0;
         const energy = state.shocked || reading ? 0 : state.applause;
         person.phase += dt * person.pace * (5 + energy * 24);
-        person.rise += ((state.standing ? 0.55 : 0) - person.rise) * Math.min(1, dt * 7);
-        person.group.position.y = person.rise + Math.abs(Math.sin(person.phase * 0.5)) * 0.1 * energy;
+        // On their feet by the third quarter, off the floor by the fifth: there is no gravity in space.
+        const floating = Math.max(0, state.mania - 3);
+        const up = state.shocked ? 0 : Math.max(state.standing ? 0.55 : 0, Math.min(3, state.mania) * 0.18) + floating * (0.55 + Math.sin(person.phase * 0.07 + person.pace * 9) * 0.3);
+        person.rise += (up - person.rise) * Math.min(1, dt * 7);
+        person.group.position.y = person.rise + Math.abs(Math.sin(person.phase * 0.5)) * (0.1 + state.mania * 0.05) * energy;
+        person.group.rotation.z = person.side * floating * (state.shocked ? 0 : 0.16 + Math.sin(person.phase * 0.05 + person.pace * 5) * 0.14);
+        person.head.scale.setScalar(1 + state.mania * 0.07);
 
         // Heads follow the pigeon. That is all the suspicion they have.
         const toX = state.lookX - person.group.position.x;
@@ -165,8 +172,10 @@ export function buildBoard(scene: THREE.Scene, shop: Shop): Board {
         person.hands.forEach((palm, h) => {
           const s = h ? 1 : -1;
           if (reading) hand.set(s * 0.42, 2.45, 0.8);
-          else if (clapping) hand.set(s * (0.1 + swing * (0.16 + energy * 0.4)), 1.98 + energy * 0.45, 0.82);
+          else if (clapping) hand.set(s * (0.1 + state.mania * 0.03 + swing * (0.16 + energy * 0.4)), 1.98 + energy * 0.45, 0.82);
           else hand.set(s * 0.42, TABLE_Y + 0.14, 0.75);
+          const grown = 1 + state.mania * 0.4;
+          palm.scale.set(0.6 * grown, 1.1 * grown, grown);
           palm.position.lerp(hand, clapping ? Math.min(1, dt * 40) : Math.min(1, dt * 12));
           shoulder.set(s * 0.5, 2.08, 0.05);
           stretch(person.arms[h], shoulder, palm.position);

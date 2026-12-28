@@ -4,7 +4,8 @@
 //
 // This file joins the parts: the rules are in meeting.ts, the numbers in
 // tuning.ts, the room in room.ts, the cast in pigeon.ts, directors.ts and
-// guard.ts, the chart in chart.ts and every sound in audio.ts.
+// guard.ts, the chart in chart.ts, the big words in overlay.ts and every sound
+// in audio.ts. The joke is one peck; what grows is everything around it.
 import * as THREE from 'three';
 import type { Game, GameDefinition, InputState, Kit } from '../platform/kit/types';
 import { createSound } from './audio';
@@ -12,24 +13,28 @@ import { buildChart } from './chart';
 import { Confetti } from './confetti';
 import { buildBoard } from './directors';
 import { BREAD_SPOT, buildGuard } from './guard';
+import { Impact } from './impact';
 import { openShop } from './materials';
 import { Meeting } from './meeting';
 import { Overlay } from './overlay';
 import { buildPapers } from './papers';
 import { buildPigeon } from './pigeon';
 import { buildRoom, CHART, DOOR_X, WALL_Z } from './room';
-import { BEAK_AHEAD, MAX_MISSES, PIGEON_HOME, PIGEON_SPEED, ROUND_SECONDS, TABLE_Y, rankFor } from './tuning';
+import { ANNUAL_PECKS, BEAK_AHEAD, MAX_MISSES, PIGEON_HOME, PIGEON_SPEED, QUARTERS, RANKS, ROUND_SECONDS, TABLE_Y } from './tuning';
 
 const YES: readonly string[] = ['DENIED!', 'SHREDDED!', 'NEXT ITEM!', 'NO COMMENT!', 'OVERRULED!', 'COO!', 'FILED!', 'REJECTED!'];
 const PRAISE: readonly string[] = ['"Not one word. Genius."', '"Such vision."', '"Finally, a leader."', '"Bold. Very bold."', '"The silence says it all."', '"Give this CEO a raise."'];
+/** For one peck that takes several papers. */
+const COMBOS: readonly string[] = ['', '', 'DOUBLE PECK!', 'TRIPLE PECK!', 'MEGA PECK!', 'ILLEGAL PECK!'];
 const DOUBT: readonly string[] = ['"Hang on. This says the CEO is a bird."', '"Is that... a beak? Get security."', '"Pigeon! Throw the bread!"'];
 const SHREDS: readonly number[] = [0xffffff, 0xf6f1e2, 0xffffff, 0xcdd6e4];
+const MONEY: readonly number[] = [0x4fae5a, 0x6cc676, 0x3b8f49, 0xe9f5d8];
 const YELLOW_SHREDS: readonly number[] = [0xffcf4a, 0xffffff, 0xffe27a, 0xc4321f];
 
 function setup(kit: Kit): Game {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 80);
-  kit.renderer.toneMappingExposure = 1.12;
+  kit.renderer.toneMappingExposure = 1.04;
 
   const shop = openShop(kit);
   const room = buildRoom(kit, scene, shop);
@@ -39,8 +44,9 @@ function setup(kit: Kit): Game {
   const papers = buildPapers(kit, scene, shop);
   const pigeon = buildPigeon(kit, shop);
   scene.add(pigeon.group);
-  const confetti = new Confetti(kit, kit.quality === 'low' ? 140 : 320);
+  const confetti = new Confetti(kit, kit.quality === 'low' ? 160 : 460);
   scene.add(confetti.mesh);
+  const impact = new Impact(kit, scene);
   const overlay = new Overlay(kit, camera);
   const sound = createSound(kit);
 
@@ -52,34 +58,85 @@ function setup(kit: Kit): Game {
   let cooAt = 3;
   let hop = 0;
   let clock = 0;
+  let punch = 0;
+  let mania = 0;
+  let rankShown = -1;
 
   /** Shouts next to the pigeon, on the emptier side, so its face and the next paper stay in view. */
   const beside = (text: string, colour: string, size: number, life: number) => {
-    overlay.shout(text, meeting.x + (meeting.x > 0 ? -1.75 : 1.75), TABLE_Y + 0.75, meeting.z + 0.3, colour, size, life);
+    overlay.shout(text, meeting.x + (meeting.x > 0 ? -1.75 : 1.75) * meeting.size, TABLE_Y + 0.75 * meeting.size, meeting.z + 0.3, colour, size, life, 'peck');
   };
 
   const meeting: Meeting = new Meeting({
-    dealt(paper) { papers.show(paper); },
-    pecked(paper, points, finished) {
+    dealt(paper) {
+      papers.show(paper);
+      if (!paper.annual) return;
+      sound.looms();
+      overlay.banner('PECK IT TO BITS!', '#ff6a55', 1.8, true);
+      kit.hud.say('"At last. The annual report."', 2.6);
+    },
+    pecked(paper, finished) {
+      const scraps = paper.annual || paper.report ? YELLOW_SHREDS : SHREDS;
+      if (paper.annual) confetti.burst(meeting.beakX, TABLE_Y + 0.5, meeting.beakZ, finished ? 120 : 14, finished ? 9 : 6, scraps);
+      else if (!finished) confetti.burst(paper.x, TABLE_Y, paper.z, 6, 3, scraps);
+      else confetti.burst(paper.x, TABLE_Y, paper.z, paper.report ? 30 : 16, (paper.report ? 5.5 : 4.2) * (0.8 + meeting.size * 0.2), scraps);
+    },
+    struck(strike) {
+      const { finished, points, annual } = strike;
+      const { quarter, size } = meeting;
+      const calm = kit.reducedMotion;
       pigeon.peck();
-      if (!finished) {
-        sound.thud();
-        confetti.burst(paper.x, TABLE_Y, paper.z, 6, 3, YELLOW_SHREDS);
-        beside('AGAIN!', '#ffe14a', 0.95, 0.45);
+      impact.hit(strike.x, strike.z, size * (finished > 1 || annual ? 1.5 : 1), finished ? 0xffe9a8 : 0xffc04a, 7 + quarter * 2 + finished * 2);
+      chart.knock(meeting.wobble, quarter);
+      if (!calm) {
+        shake = Math.max(shake, 0.06 + quarter * 0.02 + (finished > 1 || annual ? 0.1 : 0));
+        punch = Math.min(1, punch + 0.25 + quarter * 0.1 + (finished > 1 ? 0.3 : 0));
+      }
+      if (annual) {
+        if (finished) {
+          sound.burst();
+          sound.coo(true, size);
+          if (!calm) shake = 0.4;
+          overlay.banner('REPORT DESTROYED!', '#ffffff', 1.4, true);
+          kit.hud.say('"I was not going to read it anyway."', 2.4);
+        } else {
+          sound.peck(ANNUAL_PECKS - annual.pecks, true);
+          overlay.shout(String(annual.pecks), meeting.x + 1.9 * (meeting.x > 0 ? -1 : 1), TABLE_Y + 1.6, meeting.z + 1, '#ffffff', 1.3 + (1 - annual.pecks / ANNUAL_PECKS) * 0.9, 0.3, 'peck');
+        }
         return;
       }
-      sound.peck(meeting.streak, paper.report);
-      confetti.burst(paper.x, TABLE_Y, paper.z, paper.report ? 30 : 16, paper.report ? 5.5 : 4.2, paper.report ? YELLOW_SHREDS : SHREDS);
-      chart.knock(meeting.wobble);
-      if (!kit.reducedMotion) shake = Math.max(shake, paper.report ? 0.16 : 0.07);
-      beside(paper.report ? `${YES[1]} +${points}` : meeting.pecked % 2 ? YES[Math.floor(Math.random() * YES.length)] : `+${points}`, '#ffffff', paper.report ? 1.15 : 0.95, 0.7);
-      if (meeting.pecked % 6 === 0) sound.coo(false);
+      if (!finished) { sound.thud(); beside('AGAIN!', '#ffe14a', 0.95, 0.45); return; }
+      sound.peck(meeting.streak, points >= meeting.multiplier * 200);
+      if (finished > 1) {
+        sound.combo(finished);
+        beside(COMBOS[Math.min(COMBOS.length - 1, finished)], '#8ff0c8', 1.2 + finished * 0.12, 0.8);
+      } else {
+        beside(meeting.pecked % 2 ? YES[Math.floor(Math.random() * YES.length)] : `+${points}`, '#ffffff', 0.95 + quarter * 0.08, 0.6);
+      }
+      // By the fourth quarter the board is throwing money.
+      if (quarter >= 3) for (const side of [-3.3, 3.3]) confetti.burst(side, TABLE_Y + 1.6, -4 + Math.random() * 5, 5, 6, MONEY);
+      if (meeting.pecked % 6 === 0) sound.coo(false, size);
       if (meeting.time > praiseAt && meeting.pecked > 3) {
         praiseAt = meeting.time + 7;
         kit.hud.say(PRAISE[Math.floor(Math.random() * PRAISE.length)], 2.4);
       }
     },
-    whiffed() { pigeon.peck(); sound.whiff(); },
+    quarter(index) {
+      const { caption, remark } = QUARTERS[index];
+      overlay.banner(caption, '#ffe14a', 1.7, true);
+      kit.hud.say(remark, 2.8);
+      praiseAt = meeting.time + 5;
+      sound.quarter(index);
+      sound.coo(true, QUARTERS[index].size);
+      confetti.burst(meeting.x, TABLE_Y + 1.5, meeting.z, 40, 7);
+      impact.hit(meeting.x, meeting.z, 2.6, 0xffe14a, 22);
+      if (!kit.reducedMotion) { shake = 0.3; punch = 1; }
+    },
+    promoted(rank) {
+      sound.promote();
+      overlay.banner(`${RANKS[rank].name.toUpperCase()}!`, '#8ff0c8', 1.3, false, 0.8);
+    },
+    whiffed() { pigeon.peck(); sound.whiff(); impact.hit(meeting.beakX, meeting.beakZ, 0.55 * meeting.size, 0x8c98a8, 0); },
     read(paper, misses) {
       const at = board.read(paper.toX);
       papers.lift(paper, at);
@@ -88,27 +145,29 @@ function setup(kit: Kit): Game {
       room.alarm();
       guard.alert(misses);
       if (!kit.reducedMotion) shake = 0.22;
-      overlay.shout(misses >= MAX_MISSES ? 'IT IS A PIGEON!' : 'THEY READ IT!', at.x * 0.8, at.y + 1.1, at.z, '#ff6a55', 1.1, 1.5);
+      if (misses >= MAX_MISSES) { overlay.clear(); overlay.banner('IT IS A PIGEON!', '#ff6a55', 1.2, true); }
+      else overlay.shout(misses === 1 ? 'THEY READ IT!' : 'LAST CHANCE!', at.x * 0.8, at.y + 1.1, at.z, '#ff6a55', 1.25, 1.5);
       kit.hud.say(DOUBT[Math.min(DOUBT.length, misses) - 1], 2.6);
       praiseAt = meeting.time + 4;
     },
     raised(multiplier) {
       sound.raise(multiplier);
-      overlay.shout(`APPLAUSE x${multiplier}`, 0, TABLE_Y + 3.3, -3.3, '#ffe14a', 1.25, 1.1);
+      overlay.banner(`APPLAUSE x${multiplier}`, '#ffffff', 0.95, false, 0.62);
     },
-    lured() { guard.throwBread(); sound.whoosh(); landed = false; },
+    lured() { guard.throwBread(meeting.size, meeting.quarter + 1); sound.whoosh(); landed = false; },
     adjourned() {
       sound.gavel();
       sound.fanfare();
-      sound.coo(true);
+      sound.coo(true, meeting.size);
       chart.drop();
       for (const paper of meeting.papers) if (paper.live) { paper.live = false; confetti.burst(paper.x, TABLE_Y, paper.z, 10, 4, SHREDS); }
       for (const x of [-1.8, 0, 1.8]) confetti.burst(x, TABLE_Y + 0.6, -3, 55, 8);
-      overlay.shout('MEETING ADJOURNED!', 0, TABLE_Y + 2.9, -3.3, '#ffe14a', 1.35, 1.6);
+      overlay.banner('MEETING ADJOURNED!', '#ffe14a', 1.8, true);
     },
     finished(won) {
       overlay.clear();
-      const rank = rankFor(meeting.score);
+      const rank = RANKS[meeting.rank].name;
+      const next = meeting.rank + 1 < RANKS.length ? RANKS[meeting.rank + 1] : null;
       kit.end({
         won,
         title: won ? rank : `Former ${rank}`,
@@ -120,6 +179,7 @@ function setup(kit: Kit): Game {
           { label: 'Best streak', value: String(meeting.bestStreak) },
           { label: 'Papers read', value: `${meeting.misses} of ${MAX_MISSES}` },
           { label: 'Time in charge', value: `${Math.floor(meeting.time)} s` },
+          ...(next ? [{ label: 'Next rank', value: next.name }, { label: 'Points short', value: String(next.from - meeting.score) }] : []),
         ],
       });
     },
@@ -134,6 +194,11 @@ function setup(kit: Kit): Game {
     hud.meter('disguise', 'Disguise', 1 - meeting.misses / MAX_MISSES);
     const how = device === 'touch' ? 'Slide to move. Tap Peck.' : device === 'gamepad' ? 'Move: left stick. Peck: A.' : 'Move: mouse or A D. Peck: click or Space.';
     hud.objective(meeting.time < 6 ? how : 'Let no human read a paper');
+    // The way to the next rank. The kit writes a meter's label once, so a new rank is a new meter.
+    const next = meeting.rank + 1 < RANKS.length ? RANKS[meeting.rank + 1] : null;
+    if (rankShown !== meeting.rank) { rankShown = meeting.rank; hud.meter('rank', '', null); }
+    const from = RANKS[meeting.rank].from;
+    hud.meter('rank', next ? `Next: ${next.name}` : 'Supreme Coo', next ? (meeting.score - from) / (next.from - from) : 1);
     if (left <= 5 && left !== lastSecond && meeting.stage === 'meeting') sound.tick();
     lastSecond = left;
   };
@@ -143,14 +208,16 @@ function setup(kit: Kit): Game {
     clock += dt;
     const { stage } = meeting;
     const shocked = stage === 'bread' || (stage === 'over' && meeting.misses >= MAX_MISSES);
+    // How far things have got, 0 to 4. It runs on behind the end screen and settles for the title.
+    mania += ((stage === 'waiting' ? 0 : meeting.quarter) - mania) * Math.min(1, dt * 3);
     const cheering = stage === 'bow' || (stage === 'over' && !shocked);
     let { x, z, vx, vz } = meeting; // the strut and the dash for bread below move the pigeon after play has stopped
     const spot = guard.landed();
     if (shocked && spot) {
-      if (!landed) { landed = true; sound.bread(); confetti.burst(spot.x, TABLE_Y, spot.z, 14, 3.5, [0xffe3a8, 0xa8642a]); overlay.shout('BREAD!!', spot.x - 2.1, TABLE_Y + 0.6, spot.z + 1, '#ffd98a', 1.7, 1.3); }
+      if (!landed) { landed = true; sound.bread(); confetti.burst(spot.x, TABLE_Y, spot.z, 14 + meeting.quarter * 12, 3.5 + meeting.quarter, [0xffe3a8, 0xa8642a]); overlay.banner('BREAD!!', '#ffd98a', 1.4, true); }
       // It runs to the slice and eats. There was never any other ending.
       const toX = BREAD_SPOT[0] - meeting.x;
-      const toZ = BREAD_SPOT[1] - BEAK_AHEAD - 0.15 - meeting.z;
+      const toZ = BREAD_SPOT[1] - BEAK_AHEAD * meeting.size - 0.15 - meeting.z;
       const left = Math.hypot(toX, toZ);
       if (left > 0.05) {
         const go = Math.min(left, dt * 9) / left;
@@ -175,25 +242,35 @@ function setup(kit: Kit): Game {
       z = meeting.z;
     }
     hop = cheering ? Math.abs(Math.sin(clock * 7)) * 0.35 : 0;
-    pigeon.update(dt, { x, y: TABLE_Y + hop, z, vx, vz, pride: cheering ? 1 : meeting.applause, smitten: shocked });
-    board.update(dt, { applause: stage === 'waiting' ? 0.12 : cheering ? 1 : meeting.applause, lookX: x, lookZ: z + 0.3, standing: cheering, shocked });
-    chart.update(dt, stage === 'waiting' ? 0.12 : meeting.wobble);
+    pigeon.update(dt, { x, y: TABLE_Y + hop, z, vx, vz, pride: cheering ? 1 : meeting.applause, smitten: shocked, size: meeting.size, hats: QUARTERS[meeting.quarter].hats, shades: meeting.quarter >= 3 });
+    board.update(dt, { applause: stage === 'waiting' ? 0.12 : cheering ? 1 : meeting.applause, mania, lookX: x, lookZ: z + 0.3, standing: cheering, shocked });
+    chart.update(dt, stage === 'waiting' ? 0.12 : meeting.wobble, meeting.quarter);
     guard.update(dt);
-    room.update(dt);
+    room.update(dt, mania);
     confetti.update(dt);
-    const hot = meeting.inReach() !== null;
-    papers.update(dt, meeting.papers, { x: meeting.x, z: meeting.z + BEAK_AHEAD, hot, visible: playing && stage === 'meeting' });
+    impact.update(dt);
+    const hot = meeting.hot();
+    papers.update(dt, meeting.papers, { x: meeting.x, z: meeting.z + meeting.beak, size: meeting.size, hot, visible: playing && stage === 'meeting' });
     if (cheering && Math.random() < dt * 5) confetti.burst((Math.random() - 0.5) * 5, TABLE_Y + 3.6, -4 + Math.random() * 3, 7, 2.5);
     sound.update({
       progress: stage === 'waiting' ? 0 : meeting.time / ROUND_SECONDS,
+      quarter: stage === 'waiting' ? 0 : meeting.quarter,
       applause: shocked ? 0 : cheering ? (playing ? 1 : 0.45) : stage === 'waiting' ? 0.05 : meeting.applause * 0.85 + 0.05,
       music: shocked && playing ? 'off' : playing && stage === 'meeting' ? 'full' : 'soft',
     });
 
     shake = Math.max(0, shake - dt * 0.7);
+    punch = Math.max(0, punch - dt * 5);
+    // The camera gives ground as the bird grows, and leans in with every peck.
+    const crowd = meeting.size - 1;
+    camera.fov = lens + crowd * 9 - punch * 1.3;
+    camera.updateProjectionMatrix();
     camera.position.copy(seat);
+    camera.position.y += crowd * 1.4;
     if (shake > 0) { camera.position.x += Math.sin(clock * 71) * shake * 0.5; camera.position.y += Math.sin(clock * 57) * shake * 0.4; }
-    camera.lookAt(aim);
+    look.copy(aim);
+    look.y += crowd * 0.9;
+    camera.lookAt(look);
     // Behind a menu the view turns so the pigeon stands clear of the kit's panel.
     menu += ((playing ? 0 : 1) - menu) * (kit.reducedMotion ? 1 : 1 - Math.exp(-dt * 7));
     camera.rotateY(menuYaw * menu);
@@ -204,18 +281,19 @@ function setup(kit: Kit): Game {
   // higher, so that the table still fits its width and the chart stands over the pigeon.
   const seat = new THREE.Vector3();
   const aim = new THREE.Vector3();
+  const look = new THREE.Vector3();
+  let lens = 42;
   let menu = 1;
   let menuYaw = 0;
   let menuPitch = 0;
   const frame = (width: number, height: number) => {
     const aspect = width / Math.max(1, height);
     const tall = Math.min(1, Math.max(0, (1.5 - aspect) / 1.04));
-    camera.fov = 42 + tall * 20;
+    lens = 42 + tall * 20;
     seat.set(0, 6.2 + tall * 2.3, 6 + tall * 0.9);
     aim.set(0, 2.45 + tall * 0.25, -3.6);
     menuPitch = -0.42 * tall;
     menuYaw = (1 - tall) * (height <= 500 ? 0.36 : 0.2);
-    camera.updateProjectionMatrix();
   };
   frame(16, 9);
 
@@ -229,13 +307,16 @@ function setup(kit: Kit): Game {
       guard.reset();
       chart.reset();
       overlay.clear();
+      overlay.banner(QUARTERS[0].caption, '#ffe14a', 1.6, true);
+      rankShown = -1;
+      punch = 0;
       shake = 0;
       lastSecond = 0;
       praiseAt = 5;
       landed = false;
       nibble = 0;
       sound.gavel();
-      sound.coo(false);
+      sound.coo(false, 1);
     },
     update(dt, input) {
       meeting.update(dt, input);
@@ -244,13 +325,13 @@ function setup(kit: Kit): Game {
       animate(dt, true);
       const next = meeting.stage === 'meeting' && meeting.pecked < 3 ? meeting.next() : null;
       const word = input.device === 'touch' ? 'TAP PECK!' : input.device === 'gamepad' ? 'PRESS A!' : 'CLICK!';
-      const hot = next !== null && meeting.inReach() === next;
+      const hot = next !== null && meeting.under(next);
       const left = Math.ceil(ROUND_SECONDS - meeting.time);
       overlay.draw(dt, next ? { text: hot ? word : 'PECK ME', x: next.x, y: TABLE_Y, z: next.z, hot } : null, meeting.stage === 'meeting' && left <= 5 ? left : 0);
     },
     idle(dt) {
       cooAt -= dt;
-      if (cooAt <= 0) { cooAt = 5 + Math.random() * 5; if (meeting.stage === 'waiting') { pigeon.peck(); sound.coo(true); } }
+      if (cooAt <= 0) { cooAt = 5 + Math.random() * 5; if (meeting.stage === 'waiting') { pigeon.peck(); sound.coo(true, 1); } }
       animate(dt, false);
     },
     snapshot() {
@@ -270,7 +351,10 @@ function setup(kit: Kit): Game {
           pigeonX: Math.round(meeting.x * 100) / 100,
           pigeonZ: Math.round(meeting.z * 100) / 100,
           nextPaperX: next ? Math.round(next.toX * 100) / 100 : 0,
-          canPeck: meeting.inReach() ? 1 : 0,
+          canPeck: meeting.hot() ? 1 : 0,
+          quarter: meeting.quarter + 1,
+          size: Math.round(meeting.size * 100) / 100,
+          rank: meeting.rank + 1,
         },
       };
     },
